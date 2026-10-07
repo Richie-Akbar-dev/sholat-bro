@@ -48,8 +48,9 @@ fun PuasaScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val schedule = uiState.prayerSchedule
-    val cal = Calendar.getInstance()
-    val todayStr = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
+    val cal = schedule?.currentCalendar() ?: Calendar.getInstance()
+    val todayStr = schedule?.currentDateKey()
+        ?: SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
 
     // Puasa prefs
     val puasaPrefs = remember { 

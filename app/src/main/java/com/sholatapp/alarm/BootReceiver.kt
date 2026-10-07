@@ -4,36 +4,26 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.sholatapp.calculation.PrayerCalculator
-import com.sholatapp.notification.NotificationHelper
+import com.sholatapp.location.PrayerLocationStore
 import java.util.Calendar
 
-/**
- * Reschedules prayer alarms after device reboot.
- */
+/** Reschedules prayer alarms after a device reboot using the shared location. */
 class BootReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            // Create notification channel on boot
-            val notificationHelper = NotificationHelper(context)
-            notificationHelper.createNotificationChannel()
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
 
-            // Reschedule alarms using saved location preferences
-            val prefs = context.getSharedPreferences("sholat_prefs", Context.MODE_PRIVATE)
-            val lat = prefs.getFloat("last_latitude", 0f).toDouble()
-            val lng = prefs.getFloat("last_longitude", 0f).toDouble()
-            val locationName = prefs.getString("last_location_name", "") ?: ""
+        val notificationHelper = com.sholatapp.notification.NotificationHelper(context)
+        notificationHelper.createNotificationChannel()
 
-            if (lat != 0.0 || lng != 0.0) {
-                val scheduler = AlarmScheduler(context)
-                val schedule = PrayerCalculator.calculatePrayerTimes(
-                    calendar = Calendar.getInstance(),
-                    latitude = lat,
-                    longitude = lng,
-                    locationName = locationName
-                )
-                scheduler.schedulePrayerAlarms(schedule)
-            }
-        }
+        val location = PrayerLocationStore.loadLocation(context) ?: return
+        val schedule = PrayerCalculator.calculatePrayerTimes(
+            calendar = Calendar.getInstance(),
+            latitude = location.latitude,
+            longitude = location.longitude,
+            locationName = location.address,
+            timeZone = location.timeZone
+        )
+        AlarmScheduler(context).schedulePrayerAlarms(schedule)
     }
 }

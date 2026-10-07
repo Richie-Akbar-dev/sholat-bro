@@ -133,6 +133,8 @@ class MainActivity : ComponentActivity() {
                                         onToggleAlarm = { viewModel.toggleAlarm(it) },
                                         onTogglePrepAlarm = { viewModel.togglePrepAlarm(it) },
                                         onToggleDnd = { viewModel.toggleDnd(it) },
+                                        onRefreshLocation = { viewModel.detectLocation() },
+                                        onTimeZoneChange = { viewModel.setTimeZoneOverride(it) },
                                         context = this@MainActivity,
                                         onResetDzikir = {
                                             val dp = getSharedPreferences("dzikir_prefs", MODE_PRIVATE)

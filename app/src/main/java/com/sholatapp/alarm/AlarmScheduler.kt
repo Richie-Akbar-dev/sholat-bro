@@ -5,76 +5,60 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.sholatapp.location.PrayerLocationStore
 import com.sholatapp.model.PrayerInfo
 import com.sholatapp.model.PrayerSchedule
 import java.util.Calendar
 
 /**
- * Schedules exact alarms for each prayer time.
- * Also schedules prep-alarams (20 min before) and a daily midnight rescheduler.
+ * Schedules exact alarms for each prayer time in the prayer location's timezone.
+ * Also schedules prep alarms and a daily local-midnight rescheduler.
  */
 class AlarmScheduler(private val context: Context) {
 
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    private val prefs = context.getSharedPreferences("sholat_prefs", Context.MODE_PRIVATE)
-    private val PREP_MINUTES = 20
+    private val prefs = PrayerLocationStore.preferences(context)
+    private val prepMinutes = 20
 
-    /**
-     * Schedule alarms for all 5 daily prayers + prep-alarms + midnight rescheduler.
-     */
     fun schedulePrayerAlarms(schedule: PrayerSchedule) {
         cancelAllAlarms()
-
         val prepEnabled = prefs.getBoolean("prep_alarm_enabled", true)
 
         schedule.prayerList.forEach { prayer ->
-            // Main prayer alarm (azan)
-            schedulePrayerAlarm(prayer, schedule.locationName)
-
-            // Prep alarm (20 min before) to wake the user
-            if (prepEnabled) {
-                schedulePrepAlarm(prayer, schedule.locationName)
-            }
+            schedulePrayerAlarm(prayer, schedule)
+            if (prepEnabled) schedulePrepAlarm(prayer, schedule)
         }
 
-        // Schedule midnight reschedule for the next day
         MidnightRescheduleReceiver().scheduleMidnightReschedule(
-            context,
-            schedule.latitude,
-            schedule.longitude,
-            schedule.locationName
+            context = context,
+            latitude = schedule.latitude,
+            longitude = schedule.longitude,
+            locationName = schedule.locationName,
+            timeZoneId = schedule.timeZoneId
         )
     }
 
-    /**
-     * Schedule the main prayer alarm (azan time).
-     */
-    private fun schedulePrayerAlarm(prayer: PrayerInfo, locationName: String) {
-        val calendar = Calendar.getInstance().apply {
+    private fun schedulePrayerAlarm(prayer: PrayerInfo, schedule: PrayerSchedule) {
+        val calendar = Calendar.getInstance(schedule.timeZone).apply {
             set(Calendar.HOUR_OF_DAY, prayer.hour)
             set(Calendar.MINUTE, prayer.minute)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
-            if (timeInMillis <= System.currentTimeMillis()) {
-                add(Calendar.DAY_OF_MONTH, 1)
-            }
+            if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_MONTH, 1)
         }
 
         val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
             putExtra(EXTRA_PRAYER_NAME, prayer.name)
             putExtra(EXTRA_PRAYER_TIME, prayer.timeString)
-            putExtra(EXTRA_LOCATION, locationName)
+            putExtra(EXTRA_LOCATION, schedule.locationName)
             putExtra(EXTRA_IS_PREP, false)
         }
-
-        val requestCode = getRequestCode(prayer.nameKey)
         val pendingIntent = PendingIntent.getBroadcast(
             context,
-            requestCode,
+            getRequestCode(prayer.nameKey),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
         alarmManager.setExactAndAllowWhileIdle(
             AlarmManager.RTC_WAKEUP,
             calendar.timeInMillis,
@@ -82,37 +66,28 @@ class AlarmScheduler(private val context: Context) {
         )
     }
 
-    /**
-     * Schedule a prep alarm 20 minutes before the prayer.
-     */
-    private fun schedulePrepAlarm(prayer: PrayerInfo, locationName: String) {
-        val calendar = Calendar.getInstance().apply {
+    private fun schedulePrepAlarm(prayer: PrayerInfo, schedule: PrayerSchedule) {
+        val calendar = Calendar.getInstance(schedule.timeZone).apply {
             set(Calendar.HOUR_OF_DAY, prayer.hour)
             set(Calendar.MINUTE, prayer.minute)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
-            add(Calendar.MINUTE, -PREP_MINUTES)
-            // If prep time already passed, schedule for tomorrow
-            if (timeInMillis <= System.currentTimeMillis()) {
-                add(Calendar.DAY_OF_MONTH, 1)
-            }
+            add(Calendar.MINUTE, -prepMinutes)
+            if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_MONTH, 1)
         }
 
         val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
             putExtra(EXTRA_PRAYER_NAME, prayer.name)
             putExtra(EXTRA_PRAYER_TIME, prayer.timeString)
-            putExtra(EXTRA_LOCATION, locationName)
+            putExtra(EXTRA_LOCATION, schedule.locationName)
             putExtra(EXTRA_IS_PREP, true)
         }
-
-        val requestCode = getRequestCode(prayer.nameKey, isPrep = true)
         val pendingIntent = PendingIntent.getBroadcast(
             context,
-            requestCode,
+            getRequestCode(prayer.nameKey, isPrep = true),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
         alarmManager.setExactAndAllowWhileIdle(
             AlarmManager.RTC_WAKEUP,
             calendar.timeInMillis,
@@ -120,9 +95,7 @@ class AlarmScheduler(private val context: Context) {
         )
     }
 
-    /**
-     * Cancel all prayer alarms (main + prep) including midnight rescheduler.
-     */
+    /** Cancel all prayer alarms and the local-midnight rescheduler. */
     fun cancelAllAlarms() {
         val prayerKeys = listOf(
             PrayerInfo.FAJR,
@@ -133,13 +106,10 @@ class AlarmScheduler(private val context: Context) {
         )
 
         prayerKeys.forEach { key ->
-            // Cancel main alarm
             cancelAlarm(key, isPrep = false)
-            // Cancel prep alarm
             cancelAlarm(key, isPrep = true)
         }
 
-        // Cancel midnight rescheduler
         val midnightIntent = Intent(context, MidnightRescheduleReceiver::class.java)
         val midnightPi = PendingIntent.getBroadcast(
             context,
@@ -182,7 +152,7 @@ class AlarmScheduler(private val context: Context) {
             PrayerInfo.ISHA -> 1005
             else -> 1000
         }
-        return if (isPrep) base + 1000 else base // Prep alarms: 2001-2005
+        return if (isPrep) base + 1000 else base
     }
 
     companion object {

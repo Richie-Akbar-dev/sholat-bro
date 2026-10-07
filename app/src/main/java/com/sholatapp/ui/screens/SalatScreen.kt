@@ -56,9 +56,7 @@ enum class TimePeriod(val label: String) {
  */
 private fun getTimePeriod(schedule: com.sholatapp.model.PrayerSchedule?): TimePeriod {
     if (schedule == null) return TimePeriod.MALAM
-    val cal = Calendar.getInstance()
-    val currentSeconds = cal.get(Calendar.HOUR_OF_DAY) * 3600 +
-        cal.get(Calendar.MINUTE) * 60 + cal.get(Calendar.SECOND)
+    val currentSeconds = schedule.currentSeconds()
 
     // PAGI: setelah Subuh, sebelum Dzuhur
     // SIANG: setelah Dzuhur, sebelum Ashar
@@ -115,7 +113,8 @@ fun SalatScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val schedule = uiState.prayerSchedule
-    val timePeriod = remember(schedule) { getTimePeriod(schedule) }
+    // uiState updates every second, so this also follows the schedule timezone.
+    val timePeriod = getTimePeriod(schedule)
 
     // Background images based on time period
     val bgImageMain = remember(timePeriod) {
@@ -128,9 +127,7 @@ fun SalatScreen(
     }
 
     // Check if we're currently in Subuh time (for animation trigger)
-    val cal = Calendar.getInstance()
-    val currentSeconds = cal.get(Calendar.HOUR_OF_DAY) * 3600 +
-        cal.get(Calendar.MINUTE) * 60 + cal.get(Calendar.SECOND)
+    val currentSeconds = schedule?.currentSeconds() ?: 0
     val isSubuhTime = schedule != null &&
         currentSeconds >= schedule.fajr.totalSeconds &&
         currentSeconds < schedule.sunrise.totalSeconds
@@ -503,11 +500,7 @@ private fun SalatNextPrayerHero(
     schedule: com.sholatapp.model.PrayerSchedule,
     uiState: UiState
 ) {
-    val cal = Calendar.getInstance()
-    val nextPrayer = schedule.getNextPrayer(
-        cal.get(Calendar.HOUR_OF_DAY),
-        cal.get(Calendar.MINUTE)
-    )
+    val nextPrayer = schedule.getNextPrayer()
 
     Card(
         colors = CardDefaults.cardColors(
@@ -639,7 +632,7 @@ private fun SalatAnalogClock(
     uiState: UiState
 ) {
     val schedule = uiState.prayerSchedule ?: return
-    val cal = Calendar.getInstance()
+    val cal = schedule.currentCalendar()
     val nextPrayer = schedule.prayerList
         .firstOrNull { it.nameKey !in uiState.checkedPrayers }
 

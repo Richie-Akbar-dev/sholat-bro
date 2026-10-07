@@ -90,6 +90,7 @@ fun HomeScreen(
                 HomeHeaderSection(
                     locationAddress = uiState.locationAddress,
                     isLoading = uiState.isLoading,
+                    timeZone = schedule?.timeZone,
                     onRefreshLocation = { viewModel.detectLocation() },
                     onNotificationClick = onNotificationClick,
                     onSettingsClick = onSettingsClick
@@ -174,11 +175,12 @@ fun HomeScreen(
 private fun HomeHeaderSection(
     locationAddress: String,
     isLoading: Boolean,
+    timeZone: java.util.TimeZone?,
     onRefreshLocation: () -> Unit,
     onNotificationClick: () -> Unit,
     onSettingsClick: () -> Unit
 ) {
-    val today = Calendar.getInstance()
+    val today = Calendar.getInstance(timeZone ?: java.util.TimeZone.getDefault())
     val dayNames = arrayOf("Ahad", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu")
     val monthNames = arrayOf(
         "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -315,11 +317,7 @@ private fun NextPrayerHeroCard(
     schedule: com.sholatapp.model.PrayerSchedule,
     uiState: UiState
 ) {
-    val cal = Calendar.getInstance()
-    val nextPrayer = schedule.getNextPrayer(
-        cal.get(Calendar.HOUR_OF_DAY),
-        cal.get(Calendar.MINUTE)
-    )
+    val nextPrayer = schedule.getNextPrayer()
     val countdown = uiState.countdownSeconds
 
     Card(
@@ -432,9 +430,8 @@ private fun PrayerTimesGrid(
     checkedPrayers: Set<String>,
     onSalatClick: () -> Unit
 ) {
-    val cal = Calendar.getInstance()
-    val currentSeconds = cal.get(Calendar.HOUR_OF_DAY) * 3600 + cal.get(Calendar.MINUTE) * 60
-    val nextPrayer = schedule.getNextPrayer(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
+    val currentSeconds = schedule.currentSeconds()
+    val nextPrayer = schedule.getNextPrayer()
 
     Column(
         modifier = Modifier
@@ -709,8 +706,7 @@ private fun PrayerTrackingSection(
     checkedPrayers: Set<String>,
     onCheckPrayer: (String) -> Unit
 ) {
-    val cal = Calendar.getInstance()
-    val currentSeconds = cal.get(Calendar.HOUR_OF_DAY) * 3600 + cal.get(Calendar.MINUTE) * 60
+    val currentSeconds = schedule.currentSeconds()
     val prayers = schedule.prayerList
     val checkedCount = prayers.count { it.nameKey in checkedPrayers }
 

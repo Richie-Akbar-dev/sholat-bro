@@ -4,46 +4,55 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.sholatapp.calculation.PrayerCalculator
+import com.sholatapp.location.PrayerLocationStore
 import java.util.Calendar
+import java.util.TimeZone
 
-/**
- * Fires at 00:01 every day to reschedule all prayer alarms for the new day.
- */
+/** Fires at 00:01 in the prayer location's timezone to recalculate daily alarms. */
 class MidnightRescheduleReceiver : BroadcastReceiver() {
 
     companion object {
         const val EXTRA_LATITUDE = "latitude"
         const val EXTRA_LONGITUDE = "longitude"
         const val EXTRA_LOCATION_NAME = "location_name"
+        const val EXTRA_TIME_ZONE_ID = "time_zone_id"
         const val REQUEST_CODE_MIDNIGHT = 9999
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        val lat = intent.getDoubleExtra(EXTRA_LATITUDE, 0.0)
-        val lng = intent.getDoubleExtra(EXTRA_LONGITUDE, 0.0)
-        val name = intent.getStringExtra(EXTRA_LOCATION_NAME) ?: ""
+        val savedLocation = PrayerLocationStore.loadLocation(context)
+        val lat = intent.getDoubleExtra(EXTRA_LATITUDE, savedLocation?.latitude ?: 0.0)
+        val lng = intent.getDoubleExtra(EXTRA_LONGITUDE, savedLocation?.longitude ?: 0.0)
+        val name = intent.getStringExtra(EXTRA_LOCATION_NAME)
+            ?: savedLocation?.address.orEmpty()
+        val timeZoneId = intent.getStringExtra(EXTRA_TIME_ZONE_ID)
+            ?: savedLocation?.timeZoneId
+            ?: TimeZone.getDefault().id
+        val timeZone = TimeZone.getTimeZone(timeZoneId)
 
         if (lat == 0.0 && lng == 0.0) return
 
-        val scheduler = AlarmScheduler(context)
-        val today = Calendar.getInstance()
-        val schedule = PrayerCalculator.calculatePrayerTimes(today, lat, lng, name)
-        scheduler.schedulePrayerAlarms(schedule)
-
-        // Schedule tomorrow's midnight reschedule
-        scheduleMidnightReschedule(context, lat, lng, name)
+        val schedule = PrayerCalculator.calculatePrayerTimes(
+            calendar = Calendar.getInstance(),
+            latitude = lat,
+            longitude = lng,
+            locationName = name,
+            timeZone = timeZone
+        )
+        // schedulePrayerAlarms also schedules the following local midnight.
+        AlarmScheduler(context).schedulePrayerAlarms(schedule)
     }
 
-    /**
-     * Schedule the midnight rescheduler for tomorrow at 00:01.
-     */
+    /** Schedule the next 00:01 at the prayer location. */
     fun scheduleMidnightReschedule(
         context: Context,
         latitude: Double,
         longitude: Double,
-        locationName: String
+        locationName: String,
+        timeZoneId: String
     ) {
-        val calendar = Calendar.getInstance().apply {
+        val timeZone = TimeZone.getTimeZone(timeZoneId)
+        val calendar = Calendar.getInstance(timeZone).apply {
             add(Calendar.DAY_OF_MONTH, 1)
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 1)
@@ -55,8 +64,8 @@ class MidnightRescheduleReceiver : BroadcastReceiver() {
             putExtra(EXTRA_LATITUDE, latitude)
             putExtra(EXTRA_LONGITUDE, longitude)
             putExtra(EXTRA_LOCATION_NAME, locationName)
+            putExtra(EXTRA_TIME_ZONE_ID, timeZone.id)
         }
-
         val pendingIntent = android.app.PendingIntent.getBroadcast(
             context,
             REQUEST_CODE_MIDNIGHT,

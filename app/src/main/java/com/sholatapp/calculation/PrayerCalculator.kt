@@ -3,113 +3,124 @@ package com.sholatapp.calculation
 import com.sholatapp.model.PrayerInfo
 import com.sholatapp.model.PrayerSchedule
 import java.util.Calendar
+import java.util.TimeZone
 import kotlin.math.*
 
 /**
- * Prayer time calculator using the KEMENAG RI (Kementerian Agama Republik Indonesia) method.
+ * Prayer time calculator using the KEMENAG RI method.
  *
- * Calculation parameters for KEMENAG RI:
- * - Fajr angle: 20.0°
- * - Isha angle: 18.0°
- * - Maghrib/Sunrise angle: 0.8333° (accounts for atmospheric refraction)
- * - Asr: Shafi'i method (shadow factor = 1)
+ * The solar-altitude convention used by [getHourAngle] is astronomical:
+ * positive values are above the horizon and negative values are below it.
+ * Consequently, Fajr, sunrise/sunset, and Isha are supplied as negative
+ * altitudes.
  */
 object PrayerCalculator {
 
-    // KEMENAG RI parameters
-    private const val FAJR_ANGLE = 20.0
-    private const val ISHA_ANGLE = 18.0
-    private const val SUN_ANGLE = 0.8333 // for sunrise and maghrib
-    private const val ASR_FACTOR = 1.0 // Shafi'i: shadow = object + shadow at noon
+    // KEMENAG RI parameters. Altitudes are degrees relative to the horizon.
+    private const val FAJR_ALTITUDE = -20.0
+    private const val ISHA_ALTITUDE = -18.0
+    private const val SUNRISE_SUNSET_ALTITUDE = -0.8333
+    private const val ASR_FACTOR = 1.0 // Syafi'i: shadow = object + noon shadow
+
+    /**
+     * A two-minute ihtiyat is applied to the beginning of each prayer time.
+     * Sunrise is moved two minutes earlier because it is the end of the Subuh
+     * window, not the beginning of a prayer time.
+     */
+    private const val IKHTIYAT_MINUTES = 2.0
 
     // Mecca coordinates for Qibla
     const val KAABA_LAT = 21.4225
     const val KAABA_LNG = 39.8262
 
     /**
-     * Calculate the full daily prayer schedule for a given date and location.
+     * Calculate the full daily prayer schedule for a given instant and location.
      *
-     * @param calendar The date for which to calculate prayer times
-     * @param latitude Location latitude in decimal degrees
-     * @param longitude Location longitude in decimal degrees
-     * @param locationName Human-readable location name
-     * @return PrayerSchedule with all 6 prayer times
+     * [calendar] represents an instant. Its date is converted into [timeZone]
+     * before the schedule is calculated, so an Indonesian location remains on
+     * the correct local date even when the device timezone is configured
+     * differently.
      */
     fun calculatePrayerTimes(
         calendar: Calendar,
         latitude: Double,
         longitude: Double,
-        locationName: String = ""
+        locationName: String = "",
+        timeZone: TimeZone = calendar.timeZone
     ): PrayerSchedule {
-        val jd = getJulianDate(calendar)
-        val dayOfYear = calendar.get(Calendar.DAY_OF_YEAR)
+        require(latitude in -90.0..90.0) { "Latitude harus berada di antara -90 dan 90" }
+        require(longitude in -180.0..180.0) { "Longitude harus berada di antara -180 dan 180" }
 
-        // Sun parameters
-        val declination = getSunDeclination(jd, dayOfYear)
-        val eqTime = getEquationOfTime(jd, dayOfYear)
+        val localCalendar = Calendar.getInstance(timeZone).apply {
+            timeInMillis = calendar.timeInMillis
+        }
+        val julianDay = getJulianDayAtUtcNoon(localCalendar)
+        val solar = getSolarParameters(julianDay)
 
-        // Get device timezone offset in hours (e.g., UTC+7 → 7.0)
-        val timezoneOffset = calendar.timeZone.getOffset(calendar.timeInMillis) / (1000.0 * 60.0 * 60.0)
-
-        // Latitude in radians
         val latRad = Math.toRadians(latitude)
-        val decRad = Math.toRadians(declination)
+        val decRad = Math.toRadians(solar.declinationDegrees)
+        val timezoneOffsetHours = timeZone.getOffset(localCalendar.timeInMillis) / MILLIS_PER_HOUR
 
-        // Calculate each prayer time as decimal hours (local solar time)
-        // 12.0 = solar noon at Greenwich in UTC
-        // - longitude/15.0 = convert to local solar meridian
-        // - eqTime/60.0 = equation of time correction (converted from minutes to hours)
-        // + timezoneOffset = convert UTC to device local time
-        val dhuhrDecimal = 12.0 - (longitude / 15.0) - (eqTime / 60.0) + timezoneOffset
+        // Solar noon in local civil time.
+        val dhuhrRaw = 12.0 - (longitude / 15.0) - (solar.equationOfTimeMinutes / 60.0) + timezoneOffsetHours
 
-        // Hour angle calculations
-        val sunriseHA = getHourAngle(latRad, decRad, SUN_ANGLE)
-        val fajrHA = getHourAngle(latRad, decRad, FAJR_ANGLE)
-        val ishaHA = getHourAngle(latRad, decRad, ISHA_ANGLE)
-        val asrHA = getAsrHourAngle(latRad, decRad, ASR_FACTOR, dhuhrDecimal, longitude, eqTime)
+        val sunriseHourAngle = getHourAngle(latRad, decRad, SUNRISE_SUNSET_ALTITUDE)
+        val fajrHourAngle = getHourAngle(latRad, decRad, FAJR_ALTITUDE)
+        val ishaHourAngle = getHourAngle(latRad, decRad, ISHA_ALTITUDE)
+        val asrHourAngle = getAsrHourAngle(latRad, decRad, ASR_FACTOR)
 
-        // Convert to actual times (decimal hours)
-        val sunriseTime = dhuhrDecimal - sunriseHA
-        val fajrTime = dhuhrDecimal - fajrHA
-        val maghribTime = dhuhrDecimal + sunriseHA
-        val ishaTime = dhuhrDecimal + ishaHA
-        val asrTime = dhuhrDecimal + asrHA
+        // Apply ihtiyat after astronomical times are calculated. Sunrise marks
+        // the end of Subuh, therefore it is shifted in the opposite direction.
+        val fajrTime = dhuhrRaw - fajrHourAngle + IKHTIYAT_MINUTES / 60.0
+        val sunriseTime = dhuhrRaw - sunriseHourAngle - IKHTIYAT_MINUTES / 60.0
+        val dhuhrTime = dhuhrRaw + IKHTIYAT_MINUTES / 60.0
+        val asrTime = dhuhrRaw + asrHourAngle + IKHTIYAT_MINUTES / 60.0
+        val maghribTime = dhuhrRaw + sunriseHourAngle + IKHTIYAT_MINUTES / 60.0
+        val ishaTime = dhuhrRaw + ishaHourAngle + IKHTIYAT_MINUTES / 60.0
 
-        // Format the date string
-        val dateStr = "${calendar.get(Calendar.DAY_OF_MONTH)}/${calendar.get(Calendar.MONTH) + 1}/${calendar.get(Calendar.YEAR)}"
-
-        return PrayerSchedule(
+        val dateStr = "${localCalendar.get(Calendar.DAY_OF_MONTH)}/${localCalendar.get(Calendar.MONTH) + 1}/${localCalendar.get(Calendar.YEAR)}"
+        val schedule = PrayerSchedule(
             date = dateStr,
             locationName = locationName,
             latitude = latitude,
             longitude = longitude,
+            timeZoneId = timeZone.id,
             fajr = decimalToPrayerInfo("Subuh", PrayerInfo.FAJR, fajrTime),
             sunrise = decimalToPrayerInfo("Syuruq", PrayerInfo.SUNRISE, sunriseTime),
-            dhuhr = decimalToPrayerInfo("Dzuhur", PrayerInfo.DHUHR, dhuhrDecimal),
+            dhuhr = decimalToPrayerInfo("Dzuhur", PrayerInfo.DHUHR, dhuhrTime),
             asr = decimalToPrayerInfo("Ashar", PrayerInfo.ASR, asrTime),
             maghrib = decimalToPrayerInfo("Maghrib", PrayerInfo.MAGHRIB, maghribTime),
             isha = decimalToPrayerInfo("Isya", PrayerInfo.ISHA, ishaTime)
         )
+
+        validateChronologicalOrder(schedule)
+        return schedule
     }
 
     /**
-     * Calculate prayer times for the next 30 days.
+     * Calculate prayer times for consecutive local dates in [timeZone].
      */
     fun calculateMonthlySchedule(
         latitude: Double,
         longitude: Double,
         locationName: String = "",
-        days: Int = 30
+        days: Int = 30,
+        timeZone: TimeZone = TimeZone.getDefault()
     ): List<PrayerSchedule> {
-        val schedules = mutableListOf<PrayerSchedule>()
-        val cal = Calendar.getInstance()
+        require(days > 0) { "Jumlah hari harus lebih dari 0" }
 
+        val schedules = mutableListOf<PrayerSchedule>()
+        val firstDay = Calendar.getInstance(timeZone)
         for (i in 0 until days) {
-            val dayCal = Calendar.getInstance().apply {
+            val dayCalendar = (firstDay.clone() as Calendar).apply {
                 add(Calendar.DAY_OF_MONTH, i)
             }
-            schedules.add(
-                calculatePrayerTimes(dayCal, latitude, longitude, locationName)
+            schedules += calculatePrayerTimes(
+                calendar = dayCalendar,
+                latitude = latitude,
+                longitude = longitude,
+                locationName = locationName,
+                timeZone = timeZone
             )
         }
         return schedules
@@ -126,135 +137,146 @@ object PrayerCalculator {
         val lng2 = Math.toRadians(KAABA_LNG)
 
         val dLng = lng2 - lng1
-
         val x = sin(dLng) * cos(lat2)
         val y = cos(lat1) * sin(lat2) - sin(lat1) * cos(lat2) * cos(dLng)
 
-        var bearing = Math.toDegrees(atan2(x, y))
-        bearing = (bearing + 360) % 360
-        return bearing
+        return (Math.toDegrees(atan2(x, y)) + 360.0) % 360.0
     }
 
-    // ---- Private calculation methods ----
-
     /**
-     * Convert Gregorian date to Julian Date number.
+     * Julian day for the supplied Gregorian local date at 12:00 UTC.
+     *
+     * Using a fixed instant keeps a day's timetable deterministic and includes
+     * the Gregorian-calendar correction that was missing from the old formula.
      */
-    private fun getJulianDate(cal: Calendar): Double {
-        val year = cal.get(Calendar.YEAR)
-        val month = cal.get(Calendar.MONTH) + 1
-        val day = cal.get(Calendar.DAY_OF_MONTH)
-        val hour = cal.get(Calendar.HOUR_OF_DAY)
-        val minute = cal.get(Calendar.MINUTE)
+    private fun getJulianDayAtUtcNoon(calendar: Calendar): Double {
+        var year = calendar.get(Calendar.YEAR)
+        var month = calendar.get(Calendar.MONTH) + 1
+        val day = calendar.get(Calendar.DAY_OF_MONTH)
 
         if (month <= 2) {
-            val adjustedYear = year - 1
-            val adjustedMonth = month + 12
-            return (floor(365.25 * (adjustedYear + 4716)) + floor(30.6001 * (adjustedMonth + 1))
-                    + day + hour / 24.0 + minute / 1440.0 - 1524.5)
+            year -= 1
+            month += 12
         }
-        return (floor(365.25 * (year + 4716)) + floor(30.6001 * (month + 1))
-                + day + hour / 24.0 + minute / 1440.0 - 1524.5)
+
+        val century = floor(year / 100.0)
+        val gregorianCorrection = 2.0 - century + floor(century / 4.0)
+        return floor(365.25 * (year + 4716)) +
+            floor(30.6001 * (month + 1)) +
+            day + gregorianCorrection - 1524.0
     }
 
+    private data class SolarParameters(
+        val declinationDegrees: Double,
+        val equationOfTimeMinutes: Double
+    )
+
     /**
-     * Calculate the sun's declination in degrees.
-     * Uses a simplified but accurate formula based on the day of the year.
+     * NOAA-style solar parameters calculated from a Julian day.
      */
-    private fun getSunDeclination(jd: Double, dayOfYear: Int): Double {
-        // More accurate calculation using Julian centuries
-        val T = (jd - 2451545.0) / 36525.0
-        val L0 = 280.46645 + 36000.76983 * T + 0.0003032 * T * T
-        var M = 357.52910 + 35999.05030 * T - 0.0001559 * T * T
-        var e = 0.016708617 - 0.000042037 * T - 0.0000001236 * T * T
+    private fun getSolarParameters(julianDay: Double): SolarParameters {
+        val centuries = (julianDay - 2451545.0) / 36525.0
+        val geometricMeanLongitude = normalizeDegrees(
+            280.46646 + centuries * (36000.76983 + 0.0003032 * centuries)
+        )
+        val geometricMeanAnomaly = 357.52911 + centuries * (35999.05029 - 0.0001537 * centuries)
+        val eccentricity = 0.016708634 - centuries * (0.000042037 + 0.0000001267 * centuries)
 
-        M = Math.toRadians(M % 360.0)
-        val C = (1.914600 - 0.004817 * T - 0.000014 * T * T) * sin(M)
-                + (0.019993 - 0.000101 * T) * sin(2 * M)
-                + 0.000289 * sin(3 * M)
+        val anomalyRad = Math.toRadians(geometricMeanAnomaly)
+        val equationOfCenter = sin(anomalyRad) * (1.914602 - centuries * (0.004817 + 0.000014 * centuries)) +
+            sin(2.0 * anomalyRad) * (0.019993 - 0.000101 * centuries) +
+            sin(3.0 * anomalyRad) * 0.000289
+        val sunTrueLongitude = geometricMeanLongitude + equationOfCenter
+        val omega = 125.04 - 1934.136 * centuries
+        val apparentLongitude = sunTrueLongitude - 0.00569 - 0.00478 * sin(Math.toRadians(omega))
 
-        val sunLon = Math.toRadians(L0 + C)
-        val omega = 125.04 - 1934.136 * T
-        val lambda = sunLon - Math.toRadians(0.00569 - 0.00478 * sin(Math.toRadians(omega)))
+        val meanObliquity = 23.0 + (26.0 + (
+            21.448 - centuries * (46.815 + centuries * (0.00059 - centuries * 0.001813))
+            ) / 60.0) / 60.0
+        val obliquityCorrection = meanObliquity + 0.00256 * cos(Math.toRadians(omega))
+        val declination = Math.toDegrees(
+            asin(sin(Math.toRadians(obliquityCorrection)) * sin(Math.toRadians(apparentLongitude)))
+        )
 
-        return Math.toDegrees(
-            asin(
-                sin(lambda) * sin(Math.toRadians(23.43929111 - 0.0130042 * T))
-            )
+        val y = tan(Math.toRadians(obliquityCorrection) / 2.0).pow(2)
+        val longitudeRad = Math.toRadians(geometricMeanLongitude)
+        val equationOfTime = 4.0 * Math.toDegrees(
+            y * sin(2.0 * longitudeRad) -
+                2.0 * eccentricity * sin(anomalyRad) +
+                4.0 * eccentricity * y * sin(anomalyRad) * cos(2.0 * longitudeRad) -
+                0.5 * y * y * sin(4.0 * longitudeRad) -
+                1.25 * eccentricity * eccentricity * sin(2.0 * anomalyRad)
+        )
+
+        return SolarParameters(
+            declinationDegrees = declination,
+            equationOfTimeMinutes = equationOfTime
         )
     }
 
     /**
-     * Calculate the equation of time in hours.
-     */
-    private fun getEquationOfTime(jd: Double, dayOfYear: Int): Double {
-        val B = Math.toRadians(360.0 / 365.0 * (dayOfYear - 81))
-        return 9.87 * sin(2 * B) - 7.53 * cos(B) - 1.5 * sin(B)
-    }
-
-    /**
-     * Calculate the hour angle for a given sun altitude angle.
-     * Returns the hour angle in decimal hours.
+     * Returns the hour angle in decimal hours for a solar altitude.
      */
     private fun getHourAngle(
         latRad: Double,
         decRad: Double,
-        angle: Double
+        altitudeDegrees: Double
     ): Double {
-        val angleRad = Math.toRadians(angle)
-        val cosHA = (sin(angleRad) - sin(latRad) * sin(decRad)) / (cos(latRad) * cos(decRad))
-        // Clamp to handle edge cases near poles
-        val clampedCos = cosHA.coerceIn(-1.0, 1.0)
-        return Math.toDegrees(acos(clampedCos)) / 15.0
+        val altitudeRad = Math.toRadians(altitudeDegrees)
+        val cosHourAngle =
+            (sin(altitudeRad) - sin(latRad) * sin(decRad)) / (cos(latRad) * cos(decRad))
+
+        require(cosHourAngle in -1.0..1.0) {
+            "Matahari tidak mencapai ketinggian yang diperlukan di lokasi dan tanggal ini"
+        }
+        return Math.toDegrees(acos(cosHourAngle)) / 15.0
     }
 
     /**
-     * Calculate the hour angle for Asr prayer.
-     * Shafi'i method: shadow length = object height + shadow at noon.
+     * Calculate Ashar's hour angle for the Syafi'i shadow factor.
      */
     private fun getAsrHourAngle(
         latRad: Double,
         decRad: Double,
-        factor: Double,
-        dhuhrDecimal: Double,
-        longitude: Double,
-        eqTime: Double
+        factor: Double
     ): Double {
-        // Calculate solar altitude at noon
-        val noonAltitude = asin(
-            sin(latRad) * sin(decRad) + cos(latRad) * cos(decRad)
-        ).let { 90.0 - Math.toDegrees(it) } // zenith angle
-
-        // Shadow length at noon = cotangent of noon altitude
-        val noonShadow = if (noonAltitude > 0) 1.0 / tan(Math.toRadians(noonAltitude)) else 0.0
-
-        // Asr shadow = noon shadow + factor
+        // At solar noon, the zenith angle is |latitude - declination|.
+        val zenithAngle = abs(latRad - decRad)
+        // Shadow length = tan(zenith), equivalently cot(altitude).
+        val noonShadow = tan(zenithAngle)
         val asrShadow = noonShadow + factor
-
-        // Asr altitude angle
         val asrAltitude = Math.toDegrees(atan(1.0 / asrShadow))
-
         return getHourAngle(latRad, decRad, asrAltitude)
     }
 
-    /**
-     * Convert decimal hours to a PrayerInfo object.
-     */
+    private fun validateChronologicalOrder(schedule: PrayerSchedule) {
+        val times = schedule.allTimes.map { it.totalSeconds }
+        require(times.zipWithNext().all { (earlier, later) -> earlier < later }) {
+            "Urutan waktu salat tidak valid untuk ${schedule.locationName.ifBlank { "lokasi ini" }}"
+        }
+    }
+
     private fun decimalToPrayerInfo(
         displayName: String,
         nameKey: String,
         decimalHours: Double
     ): PrayerInfo {
         val normalized = ((decimalHours % 24.0) + 24.0) % 24.0
-        val h = normalized.toInt()
-        val m = ((normalized - h) * 60.0).toInt()
-        val s = (((normalized - h) * 60.0 - m) * 60.0)
+        val totalSeconds = (normalized * 3600.0).roundToInt() % SECONDS_PER_DAY
+        val hour = totalSeconds / 3600
+        val minute = (totalSeconds % 3600) / 60
+        val second = (totalSeconds % 60).toDouble()
         return PrayerInfo(
             name = displayName,
             nameKey = nameKey,
-            hour = h,
-            minute = m,
-            second = s
+            hour = hour,
+            minute = minute,
+            second = second
         )
     }
+
+    private fun normalizeDegrees(value: Double): Double = ((value % 360.0) + 360.0) % 360.0
+
+    private const val MILLIS_PER_HOUR = 3_600_000.0
+    private const val SECONDS_PER_DAY = 86_400
 }

@@ -9,14 +9,20 @@ import com.sholatapp.azan.AzanPlayer
 import com.sholatapp.calculation.PrayerCalculator
 import com.sholatapp.location.LocationHelper
 import com.sholatapp.location.LocationResult
+import com.sholatapp.location.PrayerLocation
+import com.sholatapp.location.PrayerLocationStore
 import com.sholatapp.model.PrayerSchedule
 import com.sholatapp.notification.NotificationHelper
 import com.sholatapp.widget.PrayerWidgetReceiver
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
 
 data class UiState(
     val isLoading: Boolean = true,
@@ -34,115 +40,105 @@ data class UiState(
     val isDownloadingAzan: Boolean = false,
     val checkedPrayers: Set<String> = emptySet(),
     val currentTimeStr: String = "",
-    val isDndEnabled: Boolean = false
+    val isDndEnabled: Boolean = false,
+    val timeZoneId: String = TimeZone.getDefault().id,
+    val detectedTimeZoneId: String = TimeZone.getDefault().id,
+    val isTimeZoneOverridden: Boolean = false,
+    val locationUpdatedAtMillis: Long = 0L,
+    val locationAccuracyMeters: Float? = null
 )
 
 class PrayerViewModel(application: Application) : AndroidViewModel(application) {
 
     private val locationHelper = LocationHelper(application)
     private val alarmScheduler = AlarmScheduler(application)
-    private val prefs = application.getSharedPreferences("sholat_prefs", Context.MODE_PRIVATE)
+    private val prefs = PrayerLocationStore.preferences(application)
+    private val checklistPrefs = application.getSharedPreferences("sholat_checklist", Context.MODE_PRIVATE)
 
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
-    private val checklistPrefs = application.getSharedPreferences("sholat_checklist", Context.MODE_PRIVATE)
-    private var isLocationDetected = false
+    private var currentLocation: PrayerLocation? = null
 
     init {
-        // Create notification channel
         NotificationHelper(application).createNotificationChannel()
 
-        // Load saved settings
         val alarmEnabled = prefs.getBoolean("alarm_enabled", true)
         val prepAlarmEnabled = prefs.getBoolean("prep_alarm_enabled", true)
         val dndEnabled = prefs.getBoolean("dnd_enabled", false)
-        _uiState.update { it.copy(isAlarmEnabled = alarmEnabled, isPrepAlarmEnabled = prepAlarmEnabled, isDndEnabled = dndEnabled) }
-
-        // Load today's checked prayers
-        loadCheckedPrayers()
-
-        // Try to load last known location first
-        val savedLat = prefs.getFloat("last_latitude", 0f).toDouble()
-        val savedLng = prefs.getFloat("last_longitude", 0f).toDouble()
-        val savedName = prefs.getString("last_location_name", "") ?: ""
-
-        if (savedLat != 0.0 || savedLng != 0.0) {
-            // Use cached location immediately
-            calculateAndUpdate(savedLat, savedLng, savedName)
+        _uiState.update {
+            it.copy(
+                isAlarmEnabled = alarmEnabled,
+                isPrepAlarmEnabled = prepAlarmEnabled,
+                isDndEnabled = dndEnabled
+            )
         }
 
-        // Then try to get fresh location
+        currentLocation = PrayerLocationStore.loadLocation(application)
+        currentLocation?.let { location -> calculateAndUpdate(location) }
+        loadCheckedPrayers()
+
+        // A cached location gives an immediate timetable, then GPS refreshes it.
         detectLocation()
 
-        // Check azan availability
         val azanPlayer = AzanPlayer(application)
         _uiState.update { it.copy(isAzanDownloaded = azanPlayer.isAzanAvailable()) }
-
-        // Start clock + countdown timer
         startClock()
     }
 
-    /**
-     * Load today's checked prayers from SharedPreferences.
-     */
+    /** Load checked prayers using the prayer location's local calendar date. */
     private fun loadCheckedPrayers() {
-        val today = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
+        val today = currentDateKey()
         val checked = checklistPrefs.getStringSet("${today}_checked", emptySet()) ?: emptySet()
-        _uiState.update { it.copy(checkedPrayers = checked) }
+        _uiState.update { it.copy(checkedPrayers = checked.toSet()) }
     }
 
-    /**
-     * Mark a prayer as checked for today.
-     */
+    /** Mark a prayer as checked for the current date at the prayer location. */
     fun checkPrayer(nameKey: String) {
-        val today = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
-        val current = checklistPrefs.getStringSet("${today}_checked", emptySet())?.toMutableSet() ?: mutableSetOf()
+        val today = currentDateKey()
+        val current = checklistPrefs.getStringSet("${today}_checked", emptySet())
+            ?.toMutableSet() ?: mutableSetOf()
         current.add(nameKey)
         checklistPrefs.edit().putStringSet("${today}_checked", current).apply()
         _uiState.update { it.copy(checkedPrayers = current.toSet()) }
     }
 
-    /**
-     * Detect user's current location.
-     */
+    /** Refreshes GPS/network location and recalculates schedules, alarms and widget. */
     fun detectLocation() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
 
             when (val result = locationHelper.getCurrentLocation()) {
                 is LocationResult.Success -> {
-                    isLocationDetected = true
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            latitude = result.latitude,
-                            longitude = result.longitude,
-                            locationAddress = result.address,
-                            errorMessage = null
-                        )
-                    }
-
-                    // Save location to preferences
-                    prefs.edit()
-                        .putFloat("last_latitude", result.latitude.toFloat())
-                        .putFloat("last_longitude", result.longitude.toFloat())
-                        .putString("last_location_name", result.address)
-                        .apply()
-
-                    // Calculate prayer times
-                    calculateAndUpdate(
-                        result.latitude,
-                        result.longitude,
-                        result.address
+                    PrayerLocationStore.saveLocation(
+                        context = getApplication(),
+                        latitude = result.latitude,
+                        longitude = result.longitude,
+                        address = result.address,
+                        detectedTimeZoneId = result.timeZoneId
                     )
+                    val location = PrayerLocationStore.loadLocation(getApplication())
+                    if (location == null) {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                errorMessage = "Lokasi yang diterima tidak valid"
+                            )
+                        }
+                        return@launch
+                    }
+                    currentLocation = location
+                    calculateAndUpdate(
+                        location = location,
+                        accuracyMeters = result.accuracyMeters,
+                        isLastKnownLocation = result.isLastKnown
+                    )
+                    loadCheckedPrayers()
                 }
+
                 is LocationResult.Error -> {
                     _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = result.message
-                        )
+                        it.copy(isLoading = false, errorMessage = result.message)
                     }
                 }
             }
@@ -150,108 +146,161 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
-     * Calculate prayer times and update the UI state.
+     * Applies or clears a manual WIB/WITA/WIT selection. Automatic mode remains
+     * the default and uses the timezone detected from the saved location.
      */
-    private fun calculateAndUpdate(lat: Double, lng: Double, name: String) {
-        val now = Calendar.getInstance()
-        val schedule = PrayerCalculator.calculatePrayerTimes(now, lat, lng, name)
-        val monthly = PrayerCalculator.calculateMonthlySchedule(lat, lng, name, 30)
-
-        _uiState.update {
-            it.copy(
-                prayerSchedule = schedule,
-                monthlySchedule = monthly,
-                locationAddress = name,
-                latitude = lat,
-                longitude = lng,
-                isLoading = false
-            )
+    fun setTimeZoneOverride(timeZoneId: String?) {
+        PrayerLocationStore.setTimeZoneOverride(getApplication(), timeZoneId)
+        val location = PrayerLocationStore.loadLocation(getApplication())
+        currentLocation = location
+        if (location != null) {
+            calculateAndUpdate(location)
+            loadCheckedPrayers()
+        } else {
+            _uiState.update {
+                it.copy(
+                    timeZoneId = timeZoneId ?: TimeZone.getDefault().id,
+                    isTimeZoneOverridden = timeZoneId != null
+                )
+            }
+            PrayerWidgetReceiver.updateAllWidgets(getApplication())
         }
-
-        // Schedule alarms if enabled
-        if (_uiState.value.isAlarmEnabled) {
-            alarmScheduler.schedulePrayerAlarms(schedule)
-        }
-
-        // Update widget with new prayer times
-        PrayerWidgetReceiver.updateAllWidgets(getApplication())
     }
 
-    /**
-     * Start a clock timer that updates every second.
-     */
+    /** Calculates schedules from one shared location source. */
+    private fun calculateAndUpdate(
+        location: PrayerLocation,
+        accuracyMeters: Float? = null,
+        isLastKnownLocation: Boolean = false
+    ) {
+        try {
+            val now = Calendar.getInstance()
+            val schedule = PrayerCalculator.calculatePrayerTimes(
+                calendar = now,
+                latitude = location.latitude,
+                longitude = location.longitude,
+                locationName = location.address,
+                timeZone = location.timeZone
+            )
+            val monthly = PrayerCalculator.calculateMonthlySchedule(
+                latitude = location.latitude,
+                longitude = location.longitude,
+                locationName = location.address,
+                days = 30,
+                timeZone = location.timeZone
+            )
+
+            _uiState.update {
+                it.copy(
+                    prayerSchedule = schedule,
+                    monthlySchedule = monthly,
+                    locationAddress = location.address.ifBlank {
+                        String.format(Locale.US, "%.4f, %.4f", location.latitude, location.longitude)
+                    },
+                    latitude = location.latitude,
+                    longitude = location.longitude,
+                    timeZoneId = location.timeZoneId,
+                    detectedTimeZoneId = location.detectedTimeZoneId,
+                    isTimeZoneOverridden = location.isTimeZoneOverridden,
+                    locationUpdatedAtMillis = location.updatedAtMillis,
+                    locationAccuracyMeters = accuracyMeters,
+                    isLoading = false,
+                    errorMessage = if (isLastKnownLocation) {
+                        "Menggunakan lokasi terakhir yang masih baru. Perbarui GPS bila Anda berpindah wilayah."
+                    } else {
+                        null
+                    }
+                )
+            }
+
+            if (_uiState.value.isAlarmEnabled) {
+                alarmScheduler.schedulePrayerAlarms(schedule)
+            }
+            PrayerWidgetReceiver.updateAllWidgets(getApplication())
+        } catch (exception: IllegalArgumentException) {
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    errorMessage = exception.message ?: "Jadwal salat tidak dapat dihitung untuk lokasi ini"
+                )
+            }
+        }
+    }
+
+    /** Updates the clock and countdown in the timezone of the prayer schedule. */
     private fun startClock() {
         viewModelScope.launch {
             while (true) {
                 val schedule = _uiState.value.prayerSchedule
-                val cal = Calendar.getInstance()
-                val timeStr = String.format("%02d:%02d", cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
-                val seconds = if (schedule != null) {
-                    schedule.getSecondsToNextPrayer(
-                        cal.get(Calendar.HOUR_OF_DAY),
-                        cal.get(Calendar.MINUTE),
-                        cal.get(Calendar.SECOND)
-                    )
-                } else 0
+                val calendar = schedule?.currentCalendar() ?: Calendar.getInstance()
+                val timeStr = String.format(
+                    Locale.getDefault(),
+                    "%02d:%02d",
+                    calendar.get(Calendar.HOUR_OF_DAY),
+                    calendar.get(Calendar.MINUTE)
+                )
+                val seconds = schedule?.getSecondsToNextPrayer() ?: 0
                 _uiState.update { it.copy(currentTimeStr = timeStr, countdownSeconds = seconds) }
                 delay(1000)
             }
         }
     }
 
-    /**
-     * Toggle alarm on/off.
-     */
     fun toggleAlarm(enabled: Boolean) {
         _uiState.update { it.copy(isAlarmEnabled = enabled) }
         prefs.edit().putBoolean("alarm_enabled", enabled).apply()
 
         if (enabled) {
-            _uiState.value.prayerSchedule?.let {
-                alarmScheduler.schedulePrayerAlarms(it)
-            }
+            _uiState.value.prayerSchedule?.let(alarmScheduler::schedulePrayerAlarms)
         } else {
             alarmScheduler.cancelAllAlarms()
         }
     }
 
-    /**
-     * Toggle prep-alarm (20 min before) on/off.
-     */
     fun togglePrepAlarm(enabled: Boolean) {
         _uiState.update { it.copy(isPrepAlarmEnabled = enabled) }
         prefs.edit().putBoolean("prep_alarm_enabled", enabled).apply()
 
-        // Reschedule with updated setting
         if (_uiState.value.isAlarmEnabled) {
-            _uiState.value.prayerSchedule?.let {
-                alarmScheduler.schedulePrayerAlarms(it)
-            }
+            _uiState.value.prayerSchedule?.let(alarmScheduler::schedulePrayerAlarms)
         }
     }
 
-    /**
-     * Toggle DND Focus Mode on/off saat waktu sholat.
-     * Jika diaktifkan, DND akan menyala otomatis saat alarm sholat
-     * dan mati setelah 30 menit.
-     */
     fun toggleDnd(enabled: Boolean) {
         _uiState.update { it.copy(isDndEnabled = enabled) }
         prefs.edit().putBoolean("dnd_enabled", enabled).apply()
     }
 
-    /**
-     * Toggle monthly view.
-     */
     fun toggleMonthlyView(show: Boolean) {
         _uiState.update { it.copy(showMonthlyView = show) }
     }
 
-    /**
-     * Check azan availability (now bundled, no download needed).
-     */
     fun checkAzanAvailability() {
         val azanPlayer = AzanPlayer(getApplication())
         _uiState.update { it.copy(isAzanDownloaded = azanPlayer.isAzanAvailable()) }
+    }
+
+    private fun currentDateKey(): String {
+        return _uiState.value.prayerSchedule?.currentDateKey()
+            ?: currentLocation?.let { location ->
+                val calendar = Calendar.getInstance(location.timeZone)
+                String.format(
+                    Locale.US,
+                    "%04d%02d%02d",
+                    calendar.get(Calendar.YEAR),
+                    calendar.get(Calendar.MONTH) + 1,
+                    calendar.get(Calendar.DAY_OF_MONTH)
+                )
+            }
+            ?: run {
+                val calendar = Calendar.getInstance()
+                String.format(
+                    Locale.US,
+                    "%04d%02d%02d",
+                    calendar.get(Calendar.YEAR),
+                    calendar.get(Calendar.MONTH) + 1,
+                    calendar.get(Calendar.DAY_OF_MONTH)
+                )
+            }
     }
 }

@@ -12,8 +12,8 @@ import androidx.work.*
 import com.sholatapp.R
 import com.sholatapp.calculation.PrayerCalculator
 import com.sholatapp.data.MahfudzotData
+import com.sholatapp.location.PrayerLocationStore
 import com.sholatapp.model.PrayerSchedule
-import java.text.SimpleDateFormat
 import java.util.*
 import java.util.concurrent.TimeUnit
 
@@ -106,11 +106,9 @@ class PrayerWidgetReceiver : AppWidgetProvider() {
             val prefs = context.getSharedPreferences(
                 PrayerWidgetState.PREFS_NAME, Context.MODE_PRIVATE
             )
-            val schedule = loadPrayerSchedule(context, prefs) ?: return
-            val cal = Calendar.getInstance()
-            val currentSec = cal.get(Calendar.HOUR_OF_DAY) * 3600 +
-                    cal.get(Calendar.MINUTE) * 60
-            val today = SimpleDateFormat("yyyyMMdd", Locale.US).format(cal.time)
+            val schedule = loadPrayerSchedule(context) ?: return
+            val currentSec = schedule.currentSeconds()
+            val today = schedule.currentDateKey()
 
             val nextPrayer = schedule.prayerList
                 .firstOrNull { it.totalSeconds > currentSec }
@@ -120,35 +118,37 @@ class PrayerWidgetReceiver : AppWidgetProvider() {
             prefs.edit().putBoolean(checkedKey, true).apply()
         }
 
-        private fun loadPrayerSchedule(
-            context: Context,
-            prefs: android.content.SharedPreferences
-        ): PrayerSchedule? {
-            // Try main app prefs first
-            val mainPrefs = context.getSharedPreferences(
-                "sholatapp_prefs", Context.MODE_PRIVATE
-            )
-            val lat = mainPrefs.getFloat("last_latitude", -6.2f).toDouble()
-            val lng = mainPrefs.getFloat("last_longitude", 106.816f).toDouble()
-            val name = mainPrefs.getString("location_address", "Jakarta") ?: "Jakarta"
-
-            return PrayerCalculator.calculatePrayerTimes(
-                Calendar.getInstance(), lat, lng, name
-            )
+        /**
+         * Uses the same location store as the main app and alarm receivers.
+         * No default Jakarta coordinate is used when a user location is absent.
+         */
+        private fun loadPrayerSchedule(context: Context): PrayerSchedule? {
+            val location = PrayerLocationStore.loadLocation(context) ?: return null
+            return try {
+                PrayerCalculator.calculatePrayerTimes(
+                    calendar = Calendar.getInstance(),
+                    latitude = location.latitude,
+                    longitude = location.longitude,
+                    locationName = location.address,
+                    timeZone = location.timeZone
+                )
+            } catch (_: IllegalArgumentException) {
+                null
+            }
         }
 
         private fun computeState(context: Context): PrayerWidgetState {
             val prefs = context.getSharedPreferences(
                 PrayerWidgetState.PREFS_NAME, Context.MODE_PRIVATE
             )
-            val schedule = loadPrayerSchedule(context, prefs)
-                ?: return PrayerWidgetState()
-            val cal = Calendar.getInstance()
+            val schedule = loadPrayerSchedule(context)
+                ?: return PrayerWidgetState(isLocationAvailable = false)
+            val cal = schedule.currentCalendar()
             val h = cal.get(Calendar.HOUR_OF_DAY)
             val m = cal.get(Calendar.MINUTE)
             val s = cal.get(Calendar.SECOND)
-            val currentSec = h * 3600 + m * 60 + s
-            val today = SimpleDateFormat("yyyyMMdd", Locale.US).format(cal.time)
+            val currentSec = schedule.currentSeconds()
+            val today = schedule.currentDateKey()
 
             // Find next prayer, skipping checked ones
             val prayers = schedule.prayerList
@@ -198,6 +198,7 @@ class PrayerWidgetReceiver : AppWidgetProvider() {
             }
 
             return PrayerWidgetState(
+                isLocationAvailable = true,
                 nextPrayerName = nextPrayer.name,
                 nextPrayerTime = nextPrayer.timeString,
                 nextPrayerTotalSeconds = nextPrayer.totalSeconds,
@@ -230,14 +231,18 @@ class PrayerWidgetReceiver : AppWidgetProvider() {
             // ── Prayer name (gold) ──
             views.setTextViewText(
                 R.id.prayer_name,
-                "Sholat ${state.nextPrayerName}"
+                if (state.isLocationAvailable) "Sholat ${state.nextPrayerName}"
+                else "Lokasi belum tersedia"
             )
             val nameColor = if (state.isChecked || state.isPrayerPassed)
                 0x80D4AF37.toInt() else 0xFFD4AF37.toInt()
             views.setTextColor(R.id.prayer_name, nameColor)
 
             // ── Prayer time (bright gold) ──
-            views.setTextViewText(R.id.prayer_time, state.nextPrayerTime)
+            views.setTextViewText(
+                R.id.prayer_time,
+                if (state.isLocationAvailable) state.nextPrayerTime else "Buka aplikasi"
+            )
             val timeColor = if (state.isChecked || state.isPrayerPassed)
                 0x80E8C84A.toInt() else 0xFFE8C84A.toInt()
             views.setTextColor(R.id.prayer_time, timeColor)
@@ -245,7 +250,8 @@ class PrayerWidgetReceiver : AppWidgetProvider() {
             // ── Checkbox ──
             views.setTextViewText(
                 R.id.prayer_check,
-                if (state.isChecked) "\u2611" else "\u2610"
+                if (!state.isLocationAvailable) "!"
+                else if (state.isChecked) "\u2611" else "\u2610"
             )
             views.setTextColor(
                 R.id.prayer_check,
@@ -253,13 +259,17 @@ class PrayerWidgetReceiver : AppWidgetProvider() {
             )
 
             // ── Arabic quote (white) ──
-            views.setTextViewText(R.id.quote_arabic, state.mahfudzotArabic)
+            views.setTextViewText(
+                R.id.quote_arabic,
+                if (state.isLocationAvailable) state.mahfudzotArabic else ""
+            )
             views.setTextColor(R.id.quote_arabic, 0xFFFFFFFF.toInt())
 
             // ── Translation (cream) ──
             views.setTextViewText(
                 R.id.quote_meaning,
-                "\"${state.mahfudzotMeaning}\""
+                if (state.isLocationAvailable) "\"${state.mahfudzotMeaning}\""
+                else "Izinkan lokasi untuk jadwal salat yang tepat"
             )
             views.setTextColor(R.id.quote_meaning, 0xFFD4D4C8.toInt())
 

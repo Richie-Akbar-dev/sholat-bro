@@ -5,6 +5,7 @@ package com.sholatapp.widget
  * All data is computed from SharedPreferences + PrayerCalculator.
  */
 data class PrayerWidgetState(
+    val isLocationAvailable: Boolean = false,
     val nextPrayerName: String = "Subuh",
     val nextPrayerTime: String = "--:--",
     val nextPrayerTotalSeconds: Int = 0,

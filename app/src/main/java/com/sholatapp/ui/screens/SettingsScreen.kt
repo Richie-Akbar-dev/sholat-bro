@@ -20,8 +20,13 @@ import android.content.Context
 import com.sholatapp.azan.AzanPlayer
 import com.sholatapp.dnd.DndHelper
 import com.sholatapp.data.TilawahData
+import com.sholatapp.location.PrayerTimeZoneResolver
 import com.sholatapp.ui.theme.DarkColors
 import com.sholatapp.viewmodel.UiState
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.ceil
 
 @Composable
@@ -30,6 +35,8 @@ fun SettingsScreen(
     onToggleAlarm: (Boolean) -> Unit,
     onTogglePrepAlarm: (Boolean) -> Unit,
     onToggleDnd: (Boolean) -> Unit,
+    onRefreshLocation: () -> Unit,
+    onTimeZoneChange: (String?) -> Unit,
     context: Context? = null,
     onResetDzikir: (() -> Unit)? = null,
     onChangeAzan: (() -> Unit)? = null
@@ -127,12 +134,41 @@ fun SettingsScreen(
                     String.format("%.4f, %.4f", uiState.latitude, uiState.longitude)
                 else "Belum tersedia"
             )
+            SettingInfoRow(
+                title = "Terakhir Diperbarui",
+                value = formatLocationUpdatedAt(uiState.locationUpdatedAtMillis, uiState.timeZoneId)
+            )
+            if (uiState.locationAccuracyMeters != null) {
+                SettingInfoRow(
+                    title = "Akurasi Lokasi",
+                    value = "±${uiState.locationAccuracyMeters.toInt()} meter"
+                )
+            }
+            SettingActionRow(
+                title = if (uiState.isLoading) "Memperbarui Lokasi..." else "Perbarui Lokasi",
+                subtitle = "Gunakan GPS untuk menghitung jadwal wilayah Anda",
+                icon = Icons.Default.MyLocation,
+                onClick = onRefreshLocation
+            )
+
+            // Timezone Section
+            SectionHeader(title = "Zona Waktu")
+            SettingInfoRow(
+                title = "Zona Waktu Aktif",
+                value = PrayerTimeZoneResolver.label(uiState.timeZoneId) +
+                    if (uiState.isTimeZoneOverridden) " — manual" else " — otomatis"
+            )
+            TimeZoneSettingCard(
+                selectedTimeZoneId = if (uiState.isTimeZoneOverridden) uiState.timeZoneId else null,
+                detectedTimeZoneId = uiState.detectedTimeZoneId,
+                onTimeZoneChange = onTimeZoneChange
+            )
 
             // Method Section
             SectionHeader(title = "Metode Perhitungan")
-            SettingInfoRow(title = "Metode", value = "KEMENAG RI")
-            SettingInfoRow(title = "Sudut Fajr", value = "20.0°")
-            SettingInfoRow(title = "Sudut Isya", value = "18.0°")
+            SettingInfoRow(title = "Metode", value = "KEMENAG RI + ihtiyat 2 menit")
+            SettingInfoRow(title = "Sudut Fajr", value = "-20.0° di bawah ufuk")
+            SettingInfoRow(title = "Sudut Isya", value = "-18.0° di bawah ufuk")
             SettingInfoRow(title = "Metode Asar", value = "Syafi'i (bayangan = 1x)")
 
             // Target Khatam Section
@@ -288,6 +324,89 @@ private fun SettingActionRow(
         }
         Icon(icon, contentDescription = null, tint = DarkColors.TextTertiary)
     }
+}
+
+@Composable
+private fun TimeZoneSettingCard(
+    selectedTimeZoneId: String?,
+    detectedTimeZoneId: String,
+    onTimeZoneChange: (String?) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectionLabel = selectedTimeZoneId?.let(PrayerTimeZoneResolver::label)
+        ?: "Otomatis — ${PrayerTimeZoneResolver.label(detectedTimeZoneId)}"
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(DarkColors.Surface)
+                .clickable { expanded = true }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "Atur Zona Waktu",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = DarkColors.TextPrimary
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    selectionLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DarkColors.TextSecondary
+                )
+            }
+            Icon(
+                Icons.Default.ExpandMore,
+                contentDescription = "Pilih zona waktu",
+                tint = DarkColors.TextTertiary
+            )
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            DropdownMenuItem(
+                text = { Text("Otomatis — ${PrayerTimeZoneResolver.label(detectedTimeZoneId)}") },
+                onClick = {
+                    onTimeZoneChange(null)
+                    expanded = false
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("WIB — Asia/Jakarta") },
+                onClick = {
+                    onTimeZoneChange(PrayerTimeZoneResolver.WIB)
+                    expanded = false
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("WITA — Asia/Makassar") },
+                onClick = {
+                    onTimeZoneChange(PrayerTimeZoneResolver.WITA)
+                    expanded = false
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("WIT — Asia/Jayapura") },
+                onClick = {
+                    onTimeZoneChange(PrayerTimeZoneResolver.WIT)
+                    expanded = false
+                }
+            )
+        }
+    }
+}
+
+private fun formatLocationUpdatedAt(updatedAtMillis: Long, timeZoneId: String): String {
+    if (updatedAtMillis <= 0L) return "Belum tersedia"
+    return SimpleDateFormat("dd MMM yyyy, HH:mm", Locale("id", "ID")).apply {
+        timeZone = TimeZone.getTimeZone(timeZoneId)
+    }.format(Date(updatedAtMillis))
 }
 
 @Composable
