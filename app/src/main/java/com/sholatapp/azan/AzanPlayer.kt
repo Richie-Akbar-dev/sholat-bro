@@ -98,6 +98,17 @@ class AzanPlayer(private val context: Context) {
     }
 
     /**
+     * Marks the first-run picker as completed while retaining the default azan.
+     * This lets a user skip choosing a voice without returning to onboarding.
+     */
+    fun markAzanPickerCompleted() {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_AZAN_READY, true)
+            .apply()
+    }
+
+    /**
      * Check if azan audio is available.
      */
     fun isAzanAvailable(): Boolean {

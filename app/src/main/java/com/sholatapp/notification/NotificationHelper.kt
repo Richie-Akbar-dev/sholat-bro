@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.sholatapp.MainActivity
 
@@ -30,6 +31,10 @@ class NotificationHelper(private val context: Context) {
      * Create notification channels (required for Android 8.0+).
      */
     fun createNotificationChannel() {
+        // Notification channels were introduced in Android 8.0. Notifications on
+        // Android 7.0–7.1 work without them, so never instantiate this API there.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+
         // Main prayer channel
         val mainChannel = NotificationChannel(
             CHANNEL_ID,

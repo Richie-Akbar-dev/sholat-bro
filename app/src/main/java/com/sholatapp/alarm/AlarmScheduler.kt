@@ -59,11 +59,7 @@ class AlarmScheduler(private val context: Context) {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        alarmManager.setExactAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            calendar.timeInMillis,
-            pendingIntent
-        )
+        scheduleWakeupAlarm(calendar.timeInMillis, pendingIntent)
     }
 
     private fun schedulePrepAlarm(prayer: PrayerInfo, schedule: PrayerSchedule) {
@@ -88,11 +84,28 @@ class AlarmScheduler(private val context: Context) {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        alarmManager.setExactAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            calendar.timeInMillis,
-            pendingIntent
-        )
+        scheduleWakeupAlarm(calendar.timeInMillis, pendingIntent)
+    }
+
+    /**
+     * Uses an inexact idle-aware alarm when Android's exact-alarm special access
+     * is unavailable, rather than crashing while the user is still deciding on
+     * that permission.
+     */
+    private fun scheduleWakeupAlarm(triggerAtMillis: Long, pendingIntent: PendingIntent) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+            alarmManager.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                triggerAtMillis,
+                pendingIntent
+            )
+        } else {
+            alarmManager.setExactAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                triggerAtMillis,
+                pendingIntent
+            )
+        }
     }
 
     /** Cancel all prayer alarms and the local-midnight rescheduler. */

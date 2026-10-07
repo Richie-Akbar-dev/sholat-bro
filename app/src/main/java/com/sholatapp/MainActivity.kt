@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -96,6 +97,16 @@ class MainActivity : ComponentActivity() {
                         var showKiblat by remember { mutableStateOf(false) }
                         var showKalender by remember { mutableStateOf(false) }
                         var showAzanPicker by remember { mutableStateOf(false) }
+                        val hasOpenOverlay = showKiblat || showKalender || showAzanPicker
+
+                        BackHandler(enabled = hasOpenOverlay) {
+                            when {
+                                showAzanPicker -> showAzanPicker = false
+                                showKalender -> showKalender = false
+                                showKiblat -> showKiblat = false
+                            }
+                        }
+
                         val uiState by viewModel.uiState.collectAsState()
                         val userName = remember {
                             appPrefs.getString("user_name", "") ?: ""
@@ -104,10 +115,12 @@ class MainActivity : ComponentActivity() {
                         Scaffold(
                             containerColor = DarkColors.Background,
                             bottomBar = {
-                                BottomNavBar(
-                                    selectedTab = selectedTab,
-                                    onTabSelected = { selectedTab = it }
-                                )
+                                if (!hasOpenOverlay) {
+                                    BottomNavBar(
+                                        selectedTab = selectedTab,
+                                        onTabSelected = { selectedTab = it }
+                                    )
+                                }
                             }
                         ) { paddingValues ->
                             Box(modifier = Modifier.padding(paddingValues)) {
@@ -119,7 +132,7 @@ class MainActivity : ComponentActivity() {
                                         onTasbihClick = { selectedTab = AppTab.TASBIH },
                                         onPuasaClick = { selectedTab = AppTab.PUASA },
                                         onKalenderClick = { showKalender = true },
-                                        onNotificationClick = { /* TODO: Notifikasi */ },
+                                        onNotificationClick = { selectedTab = AppTab.PROFIL },
                                         onSettingsClick = { selectedTab = AppTab.PROFIL },
                                         onSalatClick = { selectedTab = AppTab.SALAT }
                                     )

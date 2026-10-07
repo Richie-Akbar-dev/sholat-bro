@@ -1,6 +1,8 @@
 package com.sholatapp.ui.screens
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -121,10 +123,10 @@ fun AzanPickerScreen(
             AzanPlayer.ALL_AZAN_OPTIONS.forEachIndexed { index, option ->
                 AnimatedVisibility(
                     visible = isVisible,
-                    enter = fadeIn(animationSpec = tween(500, delayMillis = 300 + index * 100L)) +
+                    enter = fadeIn(animationSpec = tween(500, delayMillis = 300 + index * 100)) +
                             slideInVertically(
                                 initialOffsetY = { 30 },
-                                animationSpec = tween(500, delayMillis = 300 + index * 100L)
+                                animationSpec = tween(500, delayMillis = 300 + index * 100)
                             )
                 ) {
                     AzanOptionCard(
@@ -194,6 +196,7 @@ fun AzanPickerScreen(
 
                     TextButton(onClick = {
                         azanPlayer.stopAzan()
+                        azanPlayer.markAzanPickerCompleted()
                         onComplete()
                     }) {
                         Text(

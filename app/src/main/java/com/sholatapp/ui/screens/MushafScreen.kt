@@ -1,5 +1,6 @@
 package com.sholatapp.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -28,6 +29,10 @@ fun MushafScreen() {
     var selectedSurah by remember { mutableStateOf<SurahInfo?>(null) }
     val dailyJuz = remember { QuranMetadata.getDailyJuz() }
     val todaySurahs = remember { QuranMetadata.getSurahsInJuz(dailyJuz) }
+
+    BackHandler(enabled = selectedSurah != null) {
+        selectedSurah = null
+    }
 
     if (selectedSurah != null) {
         SurahReaderScreen(

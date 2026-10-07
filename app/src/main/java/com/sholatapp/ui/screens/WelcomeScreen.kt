@@ -1,6 +1,7 @@
 package com.sholatapp.ui.screens
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,7 +17,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -44,9 +44,6 @@ fun WelcomeScreen(
         delay(500)
         focusRequester.requestFocus()
     }
-
-    val config = LocalConfiguration.current
-    val screenHeight = config.screenHeightDp.dp
 
     Box(
         modifier = Modifier
@@ -218,7 +215,7 @@ fun WelcomeScreen(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Text(
-                        text = "Anda bisa mengubah nama ini di Pengaturan",
+                        text = "Nama akan digunakan untuk salam di beranda",
                         style = MaterialTheme.typography.labelSmall,
                         color = DarkColors.TextTertiary
                     )

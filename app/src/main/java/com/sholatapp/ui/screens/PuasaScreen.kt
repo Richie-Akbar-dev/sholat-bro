@@ -1,9 +1,11 @@
 package com.sholatapp.ui.screens
 
+import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -57,25 +59,27 @@ fun PuasaScreen(
         viewModel.getApplication<Application>()
             .getSharedPreferences("puasa_prefs", android.content.Context.MODE_PRIVATE)
     }
-    val isFastingToday = remember(todayStr) {
-        puasaPrefs.getStringSet("fasted_dates", emptySet())?.contains(todayStr) == true
+    var allFastedDates by remember {
+        mutableStateOf(
+            puasaPrefs.getStringSet("fasted_dates", emptySet())?.toSet() ?: emptySet()
+        )
     }
+    val isFastingToday = todayStr in allFastedDates
 
     // Current viewing month
     var viewYear by remember { mutableIntStateOf(cal.get(Calendar.YEAR)) }
     var viewMonth by remember { mutableIntStateOf(cal.get(Calendar.MONTH)) }
 
-    // Get fasted dates for viewing month
-    val fastedDates = remember(viewYear, viewMonth) {
-        val allDates = puasaPrefs.getStringSet("fasted_dates", emptySet()) ?: emptySet()
+    // Get fasted day numbers for the month currently being shown.
+    val fastedDates = remember(allFastedDates, viewYear, viewMonth) {
         val calMonth = Calendar.getInstance().apply { set(viewYear, viewMonth, 1) }
         val maxDay = calMonth.getActualMaximum(Calendar.DAY_OF_MONTH)
-        val monthDates = mutableSetOf<String>()
-        for (d in 1..maxDay) {
-            val dateStr = String.format("%04d%02d%02d", viewYear, viewMonth + 1, d)
-            if (dateStr in allDates) monthDates.add(d)
+        buildSet {
+            for (day in 1..maxDay) {
+                val dateKey = String.format("%04d%02d%02d", viewYear, viewMonth + 1, day)
+                if (dateKey in allFastedDates) add(day)
+            }
         }
-        monthDates
     }
 
     // Count fasted days this month
@@ -107,9 +111,6 @@ fun PuasaScreen(
         if (schedule != null) {
             val currentSeconds = cal.get(Calendar.HOUR_OF_DAY) * 3600 +
                 cal.get(Calendar.MINUTE) * 60 + cal.get(Calendar.SECOND)
-
-            val isRamadhanTime = currentSeconds < schedule.fajr.totalSeconds ||
-                currentSeconds >= schedule.maghrib.totalSeconds
 
             // Imsak card
             PuasaCountdownCard(
@@ -147,13 +148,14 @@ fun PuasaScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            val dates = puasaPrefs.getStringSet("fasted_dates", emptySet())?.toMutableSet() ?: mutableSetOf()
+                            val dates = allFastedDates.toMutableSet()
                             if (isFastingToday) {
                                 dates.remove(todayStr)
                             } else {
                                 dates.add(todayStr)
                             }
                             puasaPrefs.edit().putStringSet("fasted_dates", dates).apply()
+                            allFastedDates = dates
                         }
                         .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -181,7 +183,7 @@ fun PuasaScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(20))
+            Spacer(modifier = Modifier.height(20.dp))
 
             // === MONTHLY CALENDAR ===
             Row(
@@ -239,7 +241,7 @@ fun PuasaScreen(
                 cal.get(Calendar.DAY_OF_MONTH) else -1
 
             var rows = 0
-            for (startIdx in 0 until maxDay step 7) {
+            for (startIdx in 0 until (firstDayOfWeek + maxDay) step 7) {
                 if (rows > 0) Spacer(modifier = Modifier.height(2.dp))
                 Row(modifier = Modifier.fillMaxWidth()) {
                     for (col in 0..6) {

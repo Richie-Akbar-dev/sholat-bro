@@ -233,10 +233,16 @@ fun SalatScreen(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     // === CLOCK + CHECKLIST ROW ===
+                    val unchecked = schedule.prayerList.filter {
+                        it.nameKey !in uiState.checkedPrayers
+                    }
+                    // Keep every checklist item visible instead of clipping the
+                    // list when several prayers are still outstanding.
+                    val checklistHeight = maxOf(200, unchecked.size * 44)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(200.dp),
+                            .height(checklistHeight.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // Left: Prayer checklist
@@ -244,9 +250,6 @@ fun SalatScreen(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            val unchecked = schedule.prayerList.filter {
-                                it.nameKey !in uiState.checkedPrayers
-                            }
                             if (unchecked.isEmpty()) {
                                 Icon(
                                     Icons.Default.CheckCircle,

@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -34,7 +35,7 @@ fun StatsScreen() {
     // Calculate summary
     val allItems = com.sholatapp.data.MutabaahData.getAllItems()
     val totalRequired = allItems.size
-    val totalDays = heatmapData.count { it.second }
+    val totalDays = heatmapData.count { it.second > 0 }
     val completedDays = heatmapData.count { it.second >= totalRequired }
 
     Column(
@@ -193,7 +194,7 @@ private fun HeatmapCanvas(
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height((7 * (cellSize + cellGap)).value.dp())
+            .height(7 * (cellSize + cellGap))
     ) {
         val cellPx = cellSize.toPx()
         val gapPx = cellGap.toPx()

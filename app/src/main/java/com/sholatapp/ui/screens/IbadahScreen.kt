@@ -1,6 +1,7 @@
 package com.sholatapp.ui.screens
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,7 +30,7 @@ import com.sholatapp.viewmodel.MutabaahViewModel
 enum class IbadahTab(val label: String, val icon: ImageVector) {
     MUTABAAH("Mutaba\u2019ah", Icons.Default.List),
     DZIKIR("Dzikir", Icons.Default.PanTool),
-    STATS("Statistik", Icons.Default.BarChart2)
+    STATS("Statistik", Icons.Default.BarChart)
 }
 
 @Composable

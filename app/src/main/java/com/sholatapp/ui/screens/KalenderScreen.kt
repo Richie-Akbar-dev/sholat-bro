@@ -2,6 +2,7 @@ package com.sholatapp.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -18,6 +19,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Calendar
+import kotlin.math.ceil
 import kotlin.math.floor
 
 // ==================== HIJRI CALENDAR COLORS ====================
@@ -40,7 +42,7 @@ private object KalenderColors {
 
 // ==================== HIJRIAH CALCULATOR (offline) ====================
 object HijriCalculator {
-    private data class HijriDate(val day: Int, val month: Int, val year: Int)
+    data class HijriDate(val day: Int, val month: Int, val year: Int)
 
     private val hijriMonthNames = arrayOf(
         "Muharram", "Safar", "Rabi'ul Awal", "Rabi'ul Akhir",
@@ -48,43 +50,25 @@ object HijriCalculator {
         "Ramadhan", "Syawal", "Dzulqa'dah", "Dzulhijjah"
     )
 
-    private val gregorianMonthDays = intArrayOf(0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)
-
-    /** Convert Gregorian to Hijri date */
-    fun gregorianToHijri(year: Int, month: Int, day: Int): Triple<Int, Int, String> {
-        val jd = gregorianToJd(year, month, day)
-        val hijri = jdToHijri(jd)
-        return Triple(hijri.day, hijri.month, hijriMonthNames[hijri.month - 1])
+    /**
+     * Convert a Gregorian date to the tabular Hijri calendar.
+     *
+     * This is a deterministic offline approximation; official Indonesian
+     * observance can differ by a day because it follows local rukyatul hilal.
+     */
+    fun gregorianToHijri(year: Int, month: Int, day: Int): HijriDate {
+        return jdToHijri(gregorianToJd(year, month, day))
     }
 
     /** Get Hijri month name */
     fun getMonthName(month: Int): String = hijriMonthNames[month - 1]
 
-    /** Get days in Hijri month (approximate: alternates 29/30) */
+    /** Get days in a tabular Hijri month. */
     fun daysInMonth(year: Int, month: Int): Int {
-        // Hijri months alternate 30/29 days, with Dzulhijjah = 30 in leap years
-        return if (month % 2 == 1) 30
-        else if (month == 12 && isHijriLeapYear(year)) 30
-        else 29
+        return if (month % 2 == 1 || (month == 12 && isHijriLeapYear(year))) 30 else 29
     }
 
-    private fun isHijriLeapYear(year: Int): Boolean {
-        // Simple leap year rule (Kuwaiti algorithm approximation)
-        return when {
-            year % 2 == 0 -> false
-            year % 3 == 0 -> false
-            year % 4 == 0 -> true
-            year % 5 == 0 -> false
-            year % 7 == 0 -> true
-            year % 8 == 0 -> false
-            year % 10 == 0 -> true
-            year % 12 == 0 -> false
-            year % 15 == 0 -> true
-            year % 16 == 0 -> false
-            year % 18 == 0 -> true
-            else -> false
-        }
-    }
+    private fun isHijriLeapYear(year: Int): Boolean = ((11 * year + 14) % 30) < 11
 
     private fun gregorianToJd(year: Int, month: Int, day: Int): Double {
         var y = year
@@ -96,34 +80,47 @@ object HijriCalculator {
     }
 
     private fun jdToHijri(jd: Double): HijriDate {
-        val l = jd - 1948439.5
-        val n = floor(l / 10631.0)
-        val lPrime = l - n * 10631.0
-        val j = floor((lPrime - 0.5) / 531.0) * 283
-        val lDPrime = lPrime - floor(j / 283.0) * 531.0
-        val i = floor((lDPrime / 20.0) + 0.5)
-        val d = lDPrime - floor(i * 19.45)
-        val m = if (i < 145) ((i - 1) / 30) + 1 else ((i - 2) / 30) + 1
-        val y = 30 * n + j / 285 + 30
-        return HijriDate(d.toInt().coerceIn(1, 30), m.toInt().coerceIn(1, 12), y.toInt())
+        // Tabular Islamic calendar conversion. Align to the Julian day that
+        // starts at noon before applying the Islamic epoch.
+        val normalizedJd = floor(jd) + 0.5
+        val year = floor((30.0 * (normalizedJd - ISLAMIC_EPOCH) + 10646.0) / 10631.0).toInt()
+        val firstDayOfYear = hijriToJd(year, 1, 1)
+        val month = minOf(
+            12,
+            ceil((normalizedJd - 29.0 - firstDayOfYear) / 29.5).toInt() + 1
+        )
+        val day = (normalizedJd - hijriToJd(year, month, 1) + 1.0).toInt()
+        return HijriDate(day.coerceIn(1, daysInMonth(year, month)), month, year)
     }
+
+    private fun hijriToJd(year: Int, month: Int, day: Int): Double {
+        return day + ceil(29.5 * (month - 1)) + (year - 1) * 354 +
+            floor((3 + 11 * year) / 30.0) + ISLAMIC_EPOCH - 1.0
+    }
+
+    private const val ISLAMIC_EPOCH = 1948439.5
 }
 
 // ==================== ISLAMIC EVENTS ====================
-data class IslamicEvent(val hijriMonth: Int, val hijriDay: Int, val name: String, val color: Color)
+data class IslamicEvent(
+    val hijriYear: Int,
+    val hijriMonth: Int,
+    val hijriDay: Int,
+    val name: String,
+    val color: Color
+)
 
 private fun getIslamicEvents(hijriYear: Int): List<IslamicEvent> = listOf(
-    IslamicEvent(1, 1, "Tahun Baru Islam 1 $hijriYear H", KalenderColors.EventGreen),
-    IslamicEvent(1, 10, "Hari Asyura (10 Muharram)", KalenderColors.GoldDim),
-    IslamicEvent(3, 12, "Maulid Nabi Muhammad SAW", KalenderColors.EventGreen),
-    IslamicEvent(7, 27, "Isra' Mi'raj Nabi Muhammad SAW", KalenderColors.Gold),
-    IslamicEvent(8, 15, "Malam Nisfu Sya'ban", KalenderColors.GoldDim),
-    IslamicEvent(9, 1, "1 Ramadhan $hijriYear H", KalenderColors.EventRed),
-    IslamicEvent(9, 27, "Nuzulul Quran (17 Ramadhan)", KalenderColors.Gold),
-    IslamicEvent(10, 1, "1 Syawal $hijriYear H - Hari Raya Idul Fitri", KalenderColors.EventRed),
-    IslamicEvent(10, 10, "Hari Arafah (9 Dzulhijjah)", KalenderColors.Gold),
-    IslamicEvent(10, 11, "10 Dzulhijjah - Hari Raya Idul Adha", KalenderColors.EventRed),
-    IslamicEvent(12, 10, "Hari Raya Idul Adha", KalenderColors.EventRed),
+    IslamicEvent(hijriYear, 1, 1, "Tahun Baru Islam 1 $hijriYear H", KalenderColors.EventGreen),
+    IslamicEvent(hijriYear, 1, 10, "Hari Asyura (10 Muharram)", KalenderColors.GoldDim),
+    IslamicEvent(hijriYear, 3, 12, "Maulid Nabi Muhammad SAW", KalenderColors.EventGreen),
+    IslamicEvent(hijriYear, 7, 27, "Isra' Mi'raj Nabi Muhammad SAW", KalenderColors.Gold),
+    IslamicEvent(hijriYear, 8, 15, "Malam Nisfu Sya'ban", KalenderColors.GoldDim),
+    IslamicEvent(hijriYear, 9, 1, "1 Ramadhan $hijriYear H", KalenderColors.EventRed),
+    IslamicEvent(hijriYear, 9, 17, "Nuzulul Quran (17 Ramadhan)", KalenderColors.Gold),
+    IslamicEvent(hijriYear, 10, 1, "1 Syawal $hijriYear H - Hari Raya Idul Fitri", KalenderColors.EventRed),
+    IslamicEvent(hijriYear, 12, 9, "Hari Arafah (9 Dzulhijjah)", KalenderColors.Gold),
+    IslamicEvent(hijriYear, 12, 10, "10 Dzulhijjah - Hari Raya Idul Adha", KalenderColors.EventRed),
 )
 
 // ==================== MAIN SCREEN ====================
@@ -142,7 +139,7 @@ fun KalenderScreen(
 
     // Get events for the Hijri year
     val events = remember(firstDayHijri) {
-        getIslamicEvents(firstDayHijri.first) + getIslamicEvents(firstDayHijri.first + 1)
+        getIslamicEvents(firstDayHijri.year) + getIslamicEvents(firstDayHijri.year + 1)
     }
 
     val monthNames = arrayOf(
@@ -162,8 +159,14 @@ fun KalenderScreen(
         events.filter { event ->
             // Check each day of this Gregorian month to see if it matches the Hijri event
             for (d in 1..maxDay) {
-                val (hDay, hMonth, _) = HijriCalculator.gregorianToHijri(viewYear, viewMonth + 1, d)
-                if (hDay == event.hijriDay && hMonth == event.hijriMonth) return@filter true
+                val hijriDate = HijriCalculator.gregorianToHijri(viewYear, viewMonth + 1, d)
+                if (
+                    hijriDate.year == event.hijriYear &&
+                    hijriDate.day == event.hijriDay &&
+                    hijriDate.month == event.hijriMonth
+                ) {
+                    return@filter true
+                }
             }
             false
         }
@@ -189,7 +192,7 @@ fun KalenderScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "${firstDayHijri.third} ${firstDayHijri.first} H",
+                    "${HijriCalculator.getMonthName(firstDayHijri.month)} ${firstDayHijri.year} H",
                     style = MaterialTheme.typography.bodyMedium,
                     color = KalenderColors.TextMuted
                 )
@@ -247,7 +250,7 @@ fun KalenderScreen(
 
         // Calendar grid
         var rows = 0
-        for (startIdx in 0 until maxDay step 7) {
+        for (startIdx in 0 until (firstDayOfWeek + maxDay) step 7) {
             if (rows > 0) Spacer(modifier = Modifier.height(1.dp))
             Row(modifier = Modifier.fillMaxWidth()) {
                 for (col in 0..6) {
@@ -259,13 +262,17 @@ fun KalenderScreen(
                         if (dayNum in 1..maxDay) {
                             val isToday = dayNum == todayDay
                             val isJumat = col == 5
-                            val (_, hDay, hMonthName) = HijriCalculator.gregorianToHijri(viewYear, viewMonth + 1, dayNum)
-                            val isEvent = events.any { it.hijriDay == hDay && it.hijriMonth == HijriCalculator.gregorianToHijri(viewYear, viewMonth + 1, dayNum).second }
+                            val hijriDate = HijriCalculator.gregorianToHijri(viewYear, viewMonth + 1, dayNum)
+                            val isEvent = events.any {
+                                it.hijriYear == hijriDate.year &&
+                                    it.hijriDay == hijriDate.day &&
+                                    it.hijriMonth == hijriDate.month
+                            }
 
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 // Hijri day (small, gold)
                                 Text(
-                                    "$hDay", style = MaterialTheme.typography.labelSmall,
+                                    "${hijriDate.day}", style = MaterialTheme.typography.labelSmall,
                                     color = when {
                                         isToday -> KalenderColors.GoldLight
                                         isEvent -> KalenderColors.EventGreen

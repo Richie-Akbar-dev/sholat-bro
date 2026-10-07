@@ -243,8 +243,10 @@ private fun AzanSettingCard(
     context: Context?,
     onChangeAzan: () -> Unit
 ) {
-    val azanPlayer = remember { context?.let { AzanPlayer(it) } }
-    val currentAzan = remember { azanPlayer?.getSelectedAzanOption() }
+    val azanPlayer = remember(context) { context?.let { AzanPlayer(it) } }
+    // Read the preference on each recomposition so this row reflects a choice
+    // made in the picker that is opened from Settings.
+    val currentAzan = azanPlayer?.getSelectedAzanOption()
 
     Row(
         modifier = Modifier
