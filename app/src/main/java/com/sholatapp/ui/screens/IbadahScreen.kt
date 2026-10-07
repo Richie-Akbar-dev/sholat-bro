@@ -34,7 +34,7 @@ enum class IbadahTab(val label: String, val icon: ImageVector) {
 }
 
 @Composable
-fun IbadahScreen() {
+fun IbadahScreen(onBack: (() -> Unit)? = null) {
     var selectedTab by remember { mutableStateOf(IbadahTab.MUTABAAH) }
 
     Column(
@@ -43,24 +43,37 @@ fun IbadahScreen() {
             .background(DarkColors.Background)
     ) {
         // Header
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(DarkColors.PrimaryDark)
-                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Ibadah Harian",
-                style = MaterialTheme.typography.headlineSmall,
-                color = DarkColors.Gold,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Pantau dan tingkatkan kualitas ibadah harianmu",
-                style = MaterialTheme.typography.bodySmall,
-                color = DarkColors.TextSecondary
-            )
+            if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.Default.ArrowBack,
+                        contentDescription = "Kembali",
+                        tint = DarkColors.Gold
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+            }
+            Column {
+                Text(
+                    text = "Ibadah Harian",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = DarkColors.Gold,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Pantau dan tingkatkan kualitas ibadah harianmu",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DarkColors.TextSecondary
+                )
+            }
         }
 
         // Sub-tabs

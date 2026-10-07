@@ -56,9 +56,8 @@ fun HomeScreen(
     viewModel: PrayerViewModel,
     userName: String,
     onKiblatClick: () -> Unit,
-    onTasbihClick: () -> Unit,
-    onPuasaClick: () -> Unit,
     onKalenderClick: () -> Unit,
+    onMutabaahClick: () -> Unit,
     onNotificationClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onSalatClick: () -> Unit,
@@ -120,10 +119,9 @@ fun HomeScreen(
                 // Quick Actions
                 QuickActionsSection(
                     onKiblatClick = onKiblatClick,
-                    onTasbihClick = onTasbihClick,
-                    onPuasaClick = onPuasaClick,
+                    onMushafClick = onMushafClick,
                     onKalenderClick = onKalenderClick,
-                    onMushafClick = onMushafClick
+                    onMutabaahClick = onMutabaahClick
                 )
 
                 // Prayer Tracking List
@@ -606,10 +604,9 @@ private fun PrayerTimeCard(
 @Composable
 private fun QuickActionsSection(
     onKiblatClick: () -> Unit,
-    onTasbihClick: () -> Unit,
-    onPuasaClick: () -> Unit,
+    onMushafClick: () -> Unit,
     onKalenderClick: () -> Unit,
-    onMushafClick: () -> Unit
+    onMutabaahClick: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -628,22 +625,16 @@ private fun QuickActionsSection(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-        QuickActionItem(
+            QuickActionItem(
                 icon = Icons.Default.Explore,
                 label = "Kiblat",
                 onClick = onKiblatClick,
                 modifier = Modifier.weight(1f)
             )
             QuickActionItem(
-                icon = Icons.Default.TouchApp,
-                label = "Tasbih",
-                onClick = onTasbihClick,
-                modifier = Modifier.weight(1f)
-            )
-            QuickActionItem(
-                icon = Icons.Default.Brightness3,
-                label = "Puasa",
-                onClick = onPuasaClick,
+                icon = Icons.Default.MenuBook,
+                label = "Mushaf",
+                onClick = onMushafClick,
                 modifier = Modifier.weight(1f)
             )
             QuickActionItem(
@@ -655,14 +646,14 @@ private fun QuickActionsSection(
         }
 
         Spacer(modifier = Modifier.height(10.dp))
-        MushafQuickAction(onClick = onMushafClick)
+        MutabaahQuickAction(onClick = onMutabaahClick)
     }
 
     Spacer(modifier = Modifier.height(16.dp))
 }
 
 @Composable
-private fun MushafQuickAction(onClick: () -> Unit) {
+private fun MutabaahQuickAction(onClick: () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -672,37 +663,41 @@ private fun MushafQuickAction(onClick: () -> Unit) {
         elevation = CardDefaults.cardElevation(0.dp)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(16.dp))
                     .background(HomeLightColors.GoldLight),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.MenuBook,
-                    contentDescription = "Mushaf",
+                    imageVector = Icons.Default.FactCheck,
+                    contentDescription = "Mutabaah",
                     tint = HomeLightColors.HeroGreen,
-                    modifier = Modifier.size(21.dp)
+                    modifier = Modifier.size(28.dp)
                 )
             }
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Mushaf",
-                    style = MaterialTheme.typography.bodyLarge,
+                    text = "Mutabaah",
+                    style = MaterialTheme.typography.titleMedium,
                     color = HomeLightColors.TextPrimary,
                     fontWeight = FontWeight.SemiBold
                 )
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Porsi khatam terjadwal",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = HomeLightColors.TextSecondary
+                    text = "Checklist ibadah harian & statistik istiqamah",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = HomeLightColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+            Spacer(modifier = Modifier.width(8.dp))
             Icon(
                 imageVector = Icons.Default.ChevronRight,
                 contentDescription = null,

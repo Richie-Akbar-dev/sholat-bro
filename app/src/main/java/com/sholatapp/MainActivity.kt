@@ -98,14 +98,16 @@ class MainActivity : ComponentActivity() {
                         var showKalender by remember { mutableStateOf(false) }
                         var showMushaf by remember { mutableStateOf(false) }
                         var showQuran by remember { mutableStateOf(false) }
+                        var showMutabaah by remember { mutableStateOf(false) }
                         var showAzanPicker by remember { mutableStateOf(false) }
-                        val hasOpenOverlay = showKiblat || showKalender || showMushaf || showQuran || showAzanPicker
+                        val hasOpenOverlay = showKiblat || showKalender || showMushaf || showQuran || showMutabaah || showAzanPicker
 
                         BackHandler(enabled = hasOpenOverlay) {
                             when {
                                 showAzanPicker -> showAzanPicker = false
                                 showQuran -> showQuran = false
                                 showMushaf -> showMushaf = false
+                                showMutabaah -> showMutabaah = false
                                 showKalender -> showKalender = false
                                 showKiblat -> showKiblat = false
                             }
@@ -133,9 +135,8 @@ class MainActivity : ComponentActivity() {
                                         viewModel = viewModel,
                                         userName = userName,
                                         onKiblatClick = { showKiblat = true },
-                                        onTasbihClick = { selectedTab = AppTab.TASBIH },
-                                        onPuasaClick = { selectedTab = AppTab.PUASA },
                                         onKalenderClick = { showKalender = true },
+                                        onMutabaahClick = { showMutabaah = true },
                                         onNotificationClick = { selectedTab = AppTab.PROFIL },
                                         onSettingsClick = { selectedTab = AppTab.PROFIL },
                                         onSalatClick = { selectedTab = AppTab.SALAT },
@@ -180,6 +181,11 @@ class MainActivity : ComponentActivity() {
                                 // Kalender overlay
                                 if (showKalender) {
                                     KalenderScreen(onBack = { showKalender = false })
+                                }
+
+                                // Mutabaah overlay, opened from Beranda.
+                                if (showMutabaah) {
+                                    IbadahScreen(onBack = { showMutabaah = false })
                                 }
 
                                 // Scheduled Mushaf overlay, opened from Beranda.
