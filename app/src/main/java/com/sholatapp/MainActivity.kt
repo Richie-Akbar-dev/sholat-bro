@@ -96,12 +96,16 @@ class MainActivity : ComponentActivity() {
                         }
                         var showKiblat by remember { mutableStateOf(false) }
                         var showKalender by remember { mutableStateOf(false) }
+                        var showMushaf by remember { mutableStateOf(false) }
+                        var showQuran by remember { mutableStateOf(false) }
                         var showAzanPicker by remember { mutableStateOf(false) }
-                        val hasOpenOverlay = showKiblat || showKalender || showAzanPicker
+                        val hasOpenOverlay = showKiblat || showKalender || showMushaf || showQuran || showAzanPicker
 
                         BackHandler(enabled = hasOpenOverlay) {
                             when {
                                 showAzanPicker -> showAzanPicker = false
+                                showQuran -> showQuran = false
+                                showMushaf -> showMushaf = false
                                 showKalender -> showKalender = false
                                 showKiblat -> showKiblat = false
                             }
@@ -134,12 +138,16 @@ class MainActivity : ComponentActivity() {
                                         onKalenderClick = { showKalender = true },
                                         onNotificationClick = { selectedTab = AppTab.PROFIL },
                                         onSettingsClick = { selectedTab = AppTab.PROFIL },
-                                        onSalatClick = { selectedTab = AppTab.SALAT }
+                                        onSalatClick = { selectedTab = AppTab.SALAT },
+                                        onMushafClick = { showMushaf = true }
                                     )
                                     AppTab.SALAT -> SalatScreen(
                                         viewModel = viewModel
                                     )
-                                    AppTab.TASBIH -> DzikirScreen()
+                                    AppTab.TASBIH -> DzikirScreen(
+                                        prayerSchedule = uiState.prayerSchedule,
+                                        onQuranClick = { showQuran = true }
+                                    )
                                     AppTab.PUASA -> PuasaScreen(viewModel = viewModel)
                                     AppTab.PROFIL -> SettingsScreen(
                                         uiState = uiState,
@@ -172,6 +180,22 @@ class MainActivity : ComponentActivity() {
                                 // Kalender overlay
                                 if (showKalender) {
                                     KalenderScreen(onBack = { showKalender = false })
+                                }
+
+                                // Scheduled Mushaf overlay, opened from Beranda.
+                                if (showMushaf) {
+                                    MushafScheduleScreen(
+                                        context = this@MainActivity,
+                                        onBack = { showMushaf = false }
+                                    )
+                                }
+
+                                // Full Al-Qur'an overlay, opened from Dzikir.
+                                if (showQuran) {
+                                    QuranScreen(
+                                        context = this@MainActivity,
+                                        onBack = { showQuran = false }
+                                    )
                                 }
 
                                 // Azan picker overlay (from Settings)

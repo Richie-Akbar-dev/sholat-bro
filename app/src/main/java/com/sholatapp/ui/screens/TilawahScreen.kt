@@ -1,16 +1,16 @@
 package com.sholatapp.ui.screens
 
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,354 +21,405 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sholatapp.data.QuranLocalData
+import com.sholatapp.data.QuranVerse
 import com.sholatapp.data.TilawahAyahRef
-import com.sholatapp.data.TilawahAyahText
 import com.sholatapp.data.TilawahData
-import com.sholatapp.data.TilawahProgressInfo
+import com.sholatapp.ui.theme.DarkColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Date
+import java.util.Locale
 
-// ==================== TILAWAH COLORS ====================
-private object TilawahColors {
+private object MushafPlanColors {
     val Background = Color(0xFF0A1A0A)
-    val Gold = Color(0xFFD4AF37)
-    val GoldLight = Color(0xFFFFD54F)
-    val GoldDim = Color(0xFFB8941F)
-    val Green = Color(0xFF1B4D3E)
-    val GreenLight = Color(0xFF4CAF50)
-    val White = Color(0xFFFFFFFF)
-    val TextMuted = Color(0xFFA5D6A7)
-    val TextDim = Color(0xFF6B9B6B)
     val Surface = Color(0xFF112211)
-    val CardBg = Color(0xB3112211)
-    val CardBorder = Color(0x33D4AF37)
-    val ArabicGreen = Color(0xFF2E7D32)
-    val ReadGreen = Color(0xFF4CAF50)
+    val Card = Color(0xFF142A18)
+    val Gold = Color(0xFFD4AF37)
+    val GoldSoft = Color(0x33D4AF37)
+    val Green = Color(0xFF4CAF50)
+    val Muted = Color(0xFFA5D6A7)
 }
 
-// ==================== MAIN SCREEN ====================
+/**
+ * Scheduled Mushaf reader opened from Beranda. It intentionally shows Arabic
+ * and Latin only; the separate Al-Qur'an reader keeps the Indonesian meaning.
+ */
 @Composable
-fun TilawahScreen(context: Context) {
-    val progress = remember { TilawahData.getProgress(context) }
+fun MushafScheduleScreen(
+    context: Context,
+    onBack: () -> Unit
+) {
     var refreshKey by remember { mutableIntStateOf(0) }
-    val currentProgress = remember(refreshKey) { TilawahData.getProgress(context) }
-    val todayPortion = remember(refreshKey) { TilawahData.getTodayPortion(context) }
-    val isTodayRead = remember(refreshKey) { TilawahData.isTodayRead(context) }
-    val streak = remember(refreshKey) { TilawahData.getStreak(context) }
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val todayMarker = remember(nowMillis) {
+        SimpleDateFormat("yyyyMMdd", Locale.US).format(Date(nowMillis))
+    }
+
+    // Refresh the calendar-dependent quota and prayer-day label while this
+    // screen stays open. Leaving this composable cancels the loop automatically.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000)
+            nowMillis = System.currentTimeMillis()
+        }
+    }
+
+    val progress = remember(refreshKey, todayMarker) { TilawahData.getProgress(context) }
+    val portion = remember(refreshKey, todayMarker, progress.startVerse, progress.versesPerDay) {
+        TilawahData.getTodayPortion(context)
+    }
+    val verses by produceState<List<QuranVerse>?>(
+        initialValue = null,
+        key1 = portion,
+        key2 = todayMarker
+    ) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { QuranLocalData.getPortion(context, portion) }.getOrDefault(emptyList())
+        }
+    }
+
+    var secondsRemaining by remember(todayMarker, progress.startVerse, progress.todayRead) {
+        mutableIntStateOf(if (progress.todayRead) 0 else READ_VERIFICATION_SECONDS)
+    }
+    LaunchedEffect(todayMarker, progress.startVerse, progress.todayRead, verses) {
+        if (!progress.todayRead && !verses.isNullOrEmpty()) {
+            for (remaining in READ_VERIFICATION_SECONDS downTo 1) {
+                secondsRemaining = remaining
+                delay(1_000)
+            }
+            secondsRemaining = 0
+        }
+    }
+
+    val canConfirm = !progress.todayRead && secondsRemaining == 0 && !verses.isNullOrEmpty()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(TilawahColors.Background)
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .background(MushafPlanColors.Background)
     ) {
-        // Header
-        Text(
-            "Baca Al-Qur'an",
-            style = MaterialTheme.typography.headlineMedium,
-            color = TilawahColors.Gold,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            "Porsi harian untuk khatam",
-            style = MaterialTheme.typography.bodySmall,
-            color = TilawahColors.TextMuted
+        MushafTopBar(
+            title = "Mushaf",
+            subtitle = "Porsi khatam terjadwal",
+            onBack = onBack
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // === PROGRESS HERO CARD ===
-        Card(
-            colors = CardDefaults.cardColors(containerColor = TilawahColors.CardBg),
-            shape = RoundedCornerShape(20.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, TilawahColors.CardBorder)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    "Progress Khatam",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = TilawahColors.TextMuted
-                )
-                Spacer(modifier = Modifier.height(8.dp))
+            item {
+                KhatamProgressCard(progress = progress)
+            }
 
-                // Circular progress number
-                Text(
-                    "${currentProgress.completionPercent}%",
-                    style = MaterialTheme.typography.displaySmall,
-                    color = TilawahColors.Gold,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Progress bar
-                LinearProgressIndicator(
-                    progress = { currentProgress.completionPercent / 100f },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(4.dp))
-                        .height(8.dp),
-                    color = TilawahColors.Gold,
-                    trackColor = TilawahColors.Surface
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    "${currentProgress.totalReadDays * currentProgress.versesPerDay}/${TilawahData.TOTAL_QURAN_VERSES} ayat",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TilawahColors.TextMuted
+            item {
+                TodayPortionHeader(
+                    portion = portion,
+                    completed = progress.todayRead
                 )
             }
+
+            when {
+                verses == null -> item {
+                    LoadingMushafContent()
+                }
+                verses!!.isEmpty() && progress.versesRemaining > 0 -> item {
+                    MissingMushafContent()
+                }
+                verses!!.isEmpty() -> item {
+                    CompletedMushafContent()
+                }
+                else -> {
+                    items(verses!!, key = { "${it.surahNumber}:${it.number}" }) { verse ->
+                        ScheduledVerseCard(verse = verse)
+                    }
+                }
+            }
+
+            if (progress.versesRemaining > 0 && verses?.isNotEmpty() == true) {
+                item {
+                    ReadVerificationCard(
+                        isCompleted = progress.todayRead,
+                        secondsRemaining = secondsRemaining,
+                        onConfirm = {
+                            TilawahData.markTodayAsRead(context)
+                            refreshKey++
+                        },
+                        canConfirm = canConfirm
+                    )
+                }
+            }
+
+            item { Spacer(modifier = Modifier.height(24.dp)) }
         }
+    }
+}
 
-        Spacer(modifier = Modifier.height(16.dp))
+/** Compatibility wrapper for any future caller still using the old screen name. */
+@Composable
+fun TilawahScreen(context: Context, onBack: () -> Unit) =
+    MushafScheduleScreen(context = context, onBack = onBack)
 
-        // === STATS ROW ===
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            MiniStatCard(
-                modifier = Modifier.weight(1f),
-                value = "${currentProgress.versesPerDay}",
-                label = "Ayat/hari"
+@Composable
+private fun MushafTopBar(title: String, subtitle: String, onBack: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(DarkColors.PrimaryDark)
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.Default.ArrowBack, contentDescription = "Kembali", tint = MushafPlanColors.Gold)
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MushafPlanColors.Gold,
+                fontWeight = FontWeight.Bold
             )
-            MiniStatCard(
-                modifier = Modifier.weight(1f),
-                value = "$streak",
-                label = "Hari berturut"
-            )
-            MiniStatCard(
-                modifier = Modifier.weight(1f),
-                value = "${currentProgress.targetDays}",
-                label = "Hari target"
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MushafPlanColors.Muted
             )
         }
+    }
+}
 
-        Spacer(modifier = Modifier.height(20.dp))
+@Composable
+private fun KhatamProgressCard(progress: com.sholatapp.data.TilawahProgressInfo) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MushafPlanColors.Card),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, MushafPlanColors.GoldSoft)
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Progress Khatam",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MushafPlanColors.Muted
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "${"%.1f".format(Locale.US, progress.completionPercent)}%",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MushafPlanColors.Gold,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Surface(
+                    color = MushafPlanColors.GoldSoft,
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = "${progress.versesRead}/${TilawahData.TOTAL_QURAN_VERSES} ayat",
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MushafPlanColors.Gold,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            LinearProgressIndicator(
+                progress = { progress.completionPercent / 100f },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(7.dp)
+                    .clip(RoundedCornerShape(8.dp)),
+                color = MushafPlanColors.Gold,
+                trackColor = MushafPlanColors.Surface
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Target: ${TilawahData.formatDate(progress.deadlineDate)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MushafPlanColors.Muted
+            )
+            Text(
+                text = if (progress.versesRemaining == 0) {
+                    "Alhamdulillah, khatam telah selesai."
+                } else {
+                    "${progress.calendarDaysRemaining} hari kalender tersisa • ${progress.versesRemaining} ayat tersisa"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MushafPlanColors.Muted
+            )
+        }
+    }
+}
 
-        // === TODAY'S PORTION ===
+@Composable
+private fun TodayPortionHeader(portion: List<TilawahAyahRef>, completed: Boolean) {
+    Column {
         Text(
-            "Porsi Hari Ini",
+            text = if (completed) "Porsi Hari Ini" else "Bacaan Hari Ini",
             style = MaterialTheme.typography.titleMedium,
-            color = TilawahColors.White,
+            color = Color.White,
             fontWeight = FontWeight.SemiBold
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            SimpleDateFormat("dd MMMM yyyy", Locale("id", "ID")).format(Date()),
-            style = MaterialTheme.typography.bodySmall,
-            color = TilawahColors.TextMuted
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Portion references
-        todayPortion.forEach { ref ->
-            Card(
-                colors = CardDefaults.cardColors(containerColor = TilawahColors.CardBg),
-                shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, TilawahColors.CardBorder)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            "${ref.surahName} (${ref.surahNameArabic})",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = TilawahColors.White,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            if (ref.ayahStart == ref.ayahEnd)
-                                "Ayat ${ref.ayahStart}"
-                            else
-                                "Ayat ${ref.ayahStart} – ${ref.ayahEnd}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TilawahColors.Gold
-                        )
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        // === SAMPLE AYAH DISPLAY (Al-Fatihah only) ===
-        if (todayPortion.any { it.surahNumber == 1 }) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                "Teks Ayat",
-                style = MaterialTheme.typography.titleMedium,
-                color = TilawahColors.White,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-
-            val sampleAyahs = TilawahData.alFatihahSample
-            sampleAyahs.forEach { (ayahNum, text) ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = TilawahColors.Surface),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp)
-                    ) {
-                        // Ayah number badge
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(TilawahColors.Gold.copy(alpha = 0.2f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    "$ayahNum",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TilawahColors.Gold,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                "Al-Fatihah : $ayahNum",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TilawahColors.TextDim
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        // 1. Arabic
-                        Text(
-                            text.arabic,
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = TilawahColors.ArabicGreen,
-                            fontWeight = FontWeight.Medium,
-                            textAlign = TextAlign.Right,
-                            modifier = Modifier.fillMaxWidth(),
-                            lineHeight = 32.sp
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        // 2. Latin
-                        Text(
-                            text.latin,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TilawahColors.GoldDim,
-                            textAlign = TextAlign.Left,
-                            modifier = Modifier.fillMaxWidth(),
-                            lineHeight = 22.sp
-                        )
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        // 3. Indonesian
-                        Text(
-                            text.translation,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TilawahColors.TextMuted,
-                            modifier = Modifier.fillMaxWidth(),
-                            lineHeight = 22.sp
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-        }
-
-        // Note: untuk selain Al-Fatihah, teks lengkap akan ditambahkan
-        if (!todayPortion.any { it.surahNumber == 1 }) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = TilawahColors.Surface),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Default.Info, null, tint = TilawahColors.GoldDim, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        "Teks lengkap untuk surah ini akan tersedia di update selanjutnya.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TilawahColors.TextDim
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        // === MARK AS READ BUTTON ===
-        Button(
-            onClick = {
-                TilawahData.markTodayAsRead(context)
-                refreshKey++
+            text = if (completed) {
+                "Alhamdulillah, porsi hari ini sudah ditandai selesai."
+            } else {
+                "Arab dan latin untuk target khatam Anda."
             },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-            enabled = !isTodayRead,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (isTodayRead) TilawahColors.Green.copy(alpha = 0.5f) else TilawahColors.Green,
-                contentColor = TilawahColors.White,
-                disabledContainerColor = TilawahColors.Surface,
-                disabledContentColor = TilawahColors.TextDim
-            ),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Icon(
-                if (isTodayRead) Icons.Default.CheckCircle else Icons.Default.MenuBook,
-                null,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
+            style = MaterialTheme.typography.bodySmall,
+            color = MushafPlanColors.Muted
+        )
+        if (portion.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
-                if (isTodayRead) "Sudah Dibaca Hari Ini" else "Tandai Sudah Dibaca",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+                text = portion.joinToString(" • ") { ref ->
+                    if (ref.ayahStart == ref.ayahEnd) {
+                        "${ref.surahName} ${ref.ayahStart}"
+                    } else {
+                        "${ref.surahName} ${ref.ayahStart}–${ref.ayahEnd}"
+                    }
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MushafPlanColors.Gold
             )
         }
-
-        Spacer(modifier = Modifier.height(16.dp))
     }
 }
 
-// ==================== MINI STAT CARD ====================
 @Composable
-private fun MiniStatCard(
-    modifier: Modifier = Modifier,
-    value: String,
-    label: String
+private fun ScheduledVerseCard(verse: QuranVerse) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MushafPlanColors.Surface),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Text(
+                text = "${verse.surahNumber}:${verse.number}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MushafPlanColors.Gold,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = verse.arabic,
+                modifier = Modifier.fillMaxWidth(),
+                color = Color.White,
+                fontFamily = QuranArabicFont,
+                fontSize = 28.sp,
+                lineHeight = 45.sp,
+                textAlign = TextAlign.Right
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = verse.latin,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MushafPlanColors.Muted,
+                lineHeight = 22.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReadVerificationCard(
+    isCompleted: Boolean,
+    secondsRemaining: Int,
+    canConfirm: Boolean,
+    onConfirm: () -> Unit
 ) {
     Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = TilawahColors.CardBg),
+        colors = CardDefaults.cardColors(containerColor = MushafPlanColors.Card),
         shape = RoundedCornerShape(16.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, TilawahColors.CardBorder)
+        border = BorderStroke(1.dp, MushafPlanColors.GoldSoft)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(value, style = MaterialTheme.typography.headlineSmall, color = TilawahColors.Gold, fontWeight = FontWeight.Bold)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = TilawahColors.TextMuted)
+        Column(modifier = Modifier.padding(16.dp)) {
+            if (isCompleted) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.CheckCircle, null, tint = MushafPlanColors.Green)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Porsi hari ini sudah selesai",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            } else {
+                Text(
+                    text = if (secondsRemaining > 0) {
+                        "Baca di layar ini selama ${secondsRemaining} detik untuk mengaktifkan konfirmasi."
+                    } else {
+                        "Bacaan siap ditandai selesai."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MushafPlanColors.Muted
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(
+                    onClick = onConfirm,
+                    enabled = canConfirm,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MushafPlanColors.Gold,
+                        contentColor = Color.Black,
+                        disabledContainerColor = DarkColors.Border,
+                        disabledContentColor = DarkColors.TextTertiary
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.CheckCircle, null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Tandai Porsi Selesai", fontWeight = FontWeight.Bold)
+                }
+            }
         }
     }
 }
+
+@Composable
+private fun LoadingMushafContent() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 32.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        CircularProgressIndicator(color = MushafPlanColors.Gold)
+    }
+}
+
+@Composable
+private fun MissingMushafContent() {
+    Text(
+        text = "Data Mushaf lokal tidak dapat dimuat. Coba buka kembali layar ini.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MushafPlanColors.Muted,
+        modifier = Modifier.fillMaxWidth(),
+        textAlign = TextAlign.Center
+    )
+}
+
+@Composable
+private fun CompletedMushafContent() {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(Icons.Default.MenuBook, null, tint = MushafPlanColors.Gold, modifier = Modifier.size(40.dp))
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "Semoga Allah menerima tilawah Anda.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MushafPlanColors.Muted
+        )
+    }
+}
+
+private const val READ_VERIFICATION_SECONDS = 10

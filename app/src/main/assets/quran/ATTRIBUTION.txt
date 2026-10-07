@@ -1,0 +1,16 @@
+Al-Qur'an local data attribution
+
+Arabic text, Latin transliteration, and Indonesian translation in this directory
+are sourced from Quran Kemenag / Mushaf Standar Indonesia, Ministry of Religious
+Affairs of the Republic of Indonesia (Kementerian Agama RI):
+https://quran.kemenag.go.id/
+
+The files are a compact representation for offline reading: each verse preserves
+its Arabic text, Latin transliteration, and Indonesian translation. They were
+prepared from the Quran Kemenag API data snapshot mirrored by
+https://github.com/dyazincahya/quran-json-kemenag at revision:
+0176651f1aa4d0ee26199cb301bc6c09a7ec5e4a
+
+Application code must not present this attribution as a license grant. Please
+consult Quran Kemenag/LPMQ for current data-use terms before redistributing a
+new data snapshot.

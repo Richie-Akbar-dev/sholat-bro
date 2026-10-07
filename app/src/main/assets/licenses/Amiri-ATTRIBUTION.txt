@@ -1,0 +1,3 @@
+Arabic text is rendered with Amiri Quran by Khaled Hosny and contributors.
+Project: https://github.com/aliftype/amiri
+License: SIL Open Font License 1.1 (see Amiri-OFL.txt).

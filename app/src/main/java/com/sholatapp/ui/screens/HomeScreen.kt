@@ -61,7 +61,8 @@ fun HomeScreen(
     onKalenderClick: () -> Unit,
     onNotificationClick: () -> Unit,
     onSettingsClick: () -> Unit,
-    onSalatClick: () -> Unit
+    onSalatClick: () -> Unit,
+    onMushafClick: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val mahfudzot = remember { MahfudzotData.getTodayMahfudzot() }
@@ -121,7 +122,8 @@ fun HomeScreen(
                     onKiblatClick = onKiblatClick,
                     onTasbihClick = onTasbihClick,
                     onPuasaClick = onPuasaClick,
-                    onKalenderClick = onKalenderClick
+                    onKalenderClick = onKalenderClick,
+                    onMushafClick = onMushafClick
                 )
 
                 // Prayer Tracking List
@@ -606,7 +608,8 @@ private fun QuickActionsSection(
     onKiblatClick: () -> Unit,
     onTasbihClick: () -> Unit,
     onPuasaClick: () -> Unit,
-    onKalenderClick: () -> Unit
+    onKalenderClick: () -> Unit,
+    onMushafClick: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -650,9 +653,63 @@ private fun QuickActionsSection(
                 modifier = Modifier.weight(1f)
             )
         }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        MushafQuickAction(onClick = onMushafClick)
     }
 
     Spacer(modifier = Modifier.height(16.dp))
+}
+
+@Composable
+private fun MushafQuickAction(onClick: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = HomeLightColors.Surface),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(0.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(HomeLightColors.GoldLight),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MenuBook,
+                    contentDescription = "Mushaf",
+                    tint = HomeLightColors.HeroGreen,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Mushaf",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = HomeLightColors.TextPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Porsi khatam terjadwal",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = HomeLightColors.TextSecondary
+                )
+            }
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = HomeLightColors.TextTertiary
+            )
+        }
+    }
 }
 
 @Composable

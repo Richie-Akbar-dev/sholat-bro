@@ -1,6 +1,8 @@
 package com.sholatapp.ui.screens
 
+import android.content.Context
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -8,7 +10,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,191 +22,64 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sholatapp.data.QuranLocalData
 import com.sholatapp.data.QuranMetadata
-import com.sholatapp.data.QuranTextData
+import com.sholatapp.data.QuranVerse
 import com.sholatapp.model.SurahInfo
 import com.sholatapp.ui.theme.DarkColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
+/**
+ * Complete Al-Qur'an reader opened from Dzikir. Unlike the scheduled Mushaf,
+ * it includes Arabic, Latin transliteration, and Indonesian translation.
+ */
 @Composable
-fun MushafScreen() {
-    var selectedSurah by remember { mutableStateOf<SurahInfo?>(null) }
-    val dailyJuz = remember { QuranMetadata.getDailyJuz() }
-    val todaySurahs = remember { QuranMetadata.getSurahsInJuz(dailyJuz) }
-
-    BackHandler(enabled = selectedSurah != null) {
-        selectedSurah = null
-    }
-
-    if (selectedSurah != null) {
-        SurahReaderScreen(
-            surah = selectedSurah!!,
-            onBack = { selectedSurah = null }
-        )
-    } else {
-        MushafBrowser(
-            dailyJuz = dailyJuz,
-            todaySurahs = todaySurahs,
-            onSelectSurah = { selectedSurah = it }
-        )
-    }
-}
-
-@Composable
-private fun MushafBrowser(
-    dailyJuz: Int,
-    todaySurahs: List<SurahInfo>,
-    onSelectSurah: (SurahInfo) -> Unit
+fun QuranScreen(
+    context: Context,
+    onBack: () -> Unit
 ) {
     val allSurahs = remember { QuranMetadata.getAllSurahs() }
+    var selectedSurahNumber by rememberSaveable { mutableStateOf<Int?>(null) }
+    val selectedSurah = selectedSurahNumber?.let { number -> allSurahs.firstOrNull { it.number == number } }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(DarkColors.Background)
-    ) {
-        // Header
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(DarkColors.PrimaryDark)
-                .padding(horizontal = 20.dp, vertical = 14.dp)
-        ) {
-            Text(
-                text = "Mushaf Al-Qur'an",
-                style = MaterialTheme.typography.headlineSmall,
-                color = DarkColors.Gold,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "Baca Al-Qur'an langsung di aplikasi",
-                style = MaterialTheme.typography.bodySmall,
-                color = DarkColors.TextSecondary
-            )
-        }
+    BackHandler(enabled = selectedSurah != null) {
+        selectedSurahNumber = null
+    }
 
-        // Daily portion banner
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(DarkColors.Surface)
-                .clickable {
-                    if (todaySurahs.isNotEmpty()) onSelectSurah(todaySurahs.first())
-                },
-            color = DarkColors.Surface
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Default.MenuBook, null, tint = DarkColors.Gold, modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "Juz Hari Ini: $dailyJuz",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = DarkColors.Gold,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        todaySurahs.joinToString(", ") { it.nameIndonesian },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = DarkColors.TextSecondary
-                    )
-                }
-                Icon(Icons.Default.ChevronRight, null, tint = DarkColors.TextTertiary, modifier = Modifier.size(20.dp))
-            }
-        }
-
-        // Surah list
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            items(allSurahs, key = { it.number }) { surah ->
-                val hasText = QuranTextData.isTextAvailable(surah.number)
-                val isToday = todaySurahs.any { it.number == surah.number }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            if (isToday) DarkColors.Gold.copy(alpha = 0.08f) else Color.Transparent
-                        )
-                        .clickable { onSelectSurah(surah) }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Number
-                    Text(
-                        text = "${surah.number}.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isToday) DarkColors.Gold else DarkColors.TextTertiary,
-                        modifier = Modifier.width(36.dp)
-                    )
-
-                    // Arabic name
-                    Text(
-                        text = surah.nameArabic,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = DarkColors.TextPrimary,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.width(120.dp)
-                    )
-
-                    // Indonesian name
-                    Text(
-                        text = surah.nameIndonesian,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = DarkColors.TextSecondary,
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    // Ayah count
-                    Text(
-                        text = "${surah.ayahCount} ayat",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = DarkColors.TextTertiary
-                    )
-
-                    // Badge
-                    if (hasText) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = DarkColors.Primary.copy(alpha = 0.3f)
-                        ) {
-                            Text(
-                                text = "Tersedia",
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = DarkColors.PrimaryLight,
-                                fontSize = 9.sp
-                            )
-                        }
-                    }
-                }
-            }
-            item { Spacer(modifier = Modifier.height(32.dp)) }
-        }
+    if (selectedSurah == null) {
+        QuranBrowser(
+            allSurahs = allSurahs,
+            onBack = onBack,
+            onSelectSurah = { selectedSurahNumber = it.number }
+        )
+    } else {
+        QuranSurahReader(
+            context = context,
+            surah = selectedSurah,
+            onBack = { selectedSurahNumber = null }
+        )
     }
 }
 
+/** Compatibility entry point for code that still uses the previous file's name. */
 @Composable
-private fun SurahReaderScreen(surah: SurahInfo, onBack: () -> Unit) {
-    val ayahs = remember { QuranTextData.getSurahText(surah.number) }
-    val summary = remember { QuranTextData.getTranslationSummary(surah.number) }
-    val hasText = ayahs.isNotEmpty()
+fun MushafScreen(context: Context, onBack: () -> Unit) = QuranScreen(context, onBack)
+
+@Composable
+private fun QuranBrowser(
+    allSurahs: List<SurahInfo>,
+    onBack: () -> Unit,
+    onSelectSurah: (SurahInfo) -> Unit
+) {
+    val dailyJuz = remember { QuranMetadata.getDailyJuz() }
+    val todaySurahs = remember(dailyJuz) { QuranMetadata.getSurahsInJuz(dailyJuz) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(DarkColors.Background)
     ) {
-        // Top bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -212,127 +88,263 @@ private fun SurahReaderScreen(surah: SurahInfo, onBack: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, null, tint = DarkColors.Gold)
+                Icon(Icons.Default.ArrowBack, contentDescription = "Kembali", tint = DarkColors.Gold)
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    "$surah.number. ${surah.nameArabic}",
-                    style = MaterialTheme.typography.titleMedium,
+                    text = "Al-Qur'an",
+                    style = MaterialTheme.typography.titleLarge,
                     color = DarkColors.Gold,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "${surah.nameIndonesian} - ${surah.ayahCount} Ayat - ${surah.revelationType}",
+                    text = "Arab, latin, dan terjemahan Indonesia",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DarkColors.TextSecondary
+                )
+            }
+        }
+
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { todaySurahs.firstOrNull()?.let(onSelectSurah) },
+            color = DarkColors.Surface
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.MenuBook, null, tint = DarkColors.Gold, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Juz hari ini: $dailyJuz",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = DarkColors.Gold,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = todaySurahs.joinToString(", ") { it.nameIndonesian },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DarkColors.TextSecondary,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            items(allSurahs, key = { it.number }) { surah ->
+                val isToday = todaySurahs.any { it.number == surah.number }
+                QuranSurahRow(
+                    surah = surah,
+                    highlighted = isToday,
+                    onClick = { onSelectSurah(surah) }
+                )
+            }
+            item {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Data lokal Mushaf Standar Indonesia — Kementerian Agama RI.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DarkColors.TextTertiary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuranSurahRow(
+    surah: SurahInfo,
+    highlighted: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (highlighted) DarkColors.Gold.copy(alpha = 0.10f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Surface(
+            color = if (highlighted) DarkColors.Gold.copy(alpha = 0.18f) else DarkColors.SurfaceVariant,
+            shape = RoundedCornerShape(8.dp)
+        ) {
+            Text(
+                text = "${surah.number}",
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (highlighted) DarkColors.Gold else DarkColors.TextSecondary,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = surah.nameIndonesian,
+                style = MaterialTheme.typography.bodyLarge,
+                color = DarkColors.TextPrimary,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "${surah.ayahCount} ayat • ${surah.revelationType}",
+                style = MaterialTheme.typography.labelSmall,
+                color = DarkColors.TextSecondary
+            )
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            text = surah.nameArabic,
+            color = if (highlighted) DarkColors.Gold else DarkColors.TextPrimary,
+            fontFamily = QuranArabicFont,
+            fontSize = 19.sp,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            modifier = Modifier.widthIn(max = 112.dp)
+        )
+    }
+}
+
+@Composable
+private fun QuranSurahReader(
+    context: Context,
+    surah: SurahInfo,
+    onBack: () -> Unit
+) {
+    val verses by produceState<List<QuranVerse>?>(initialValue = null, key1 = surah.number) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { QuranLocalData.getSurah(context, surah.number) }.getOrDefault(emptyList())
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkColors.Background)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(DarkColors.PrimaryDark)
+                .padding(horizontal = 8.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Daftar surah", tint = DarkColors.Gold)
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${surah.number}. ${surah.nameArabic}",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = DarkColors.Gold,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = QuranArabicFont
+                )
+                Text(
+                    text = "${surah.nameIndonesian} • ${surah.ayahCount} ayat • ${surah.revelationType}",
                     style = MaterialTheme.typography.labelSmall,
                     color = DarkColors.TextSecondary
                 )
             }
-            Spacer(modifier = Modifier.width(8.dp))
         }
 
-        if (hasText) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // Bismillah
-                item {
-                    Text(
-                        text = "\u0628\u0650\u0633\u0652\u0645\u0650 \u0627\u0644\u0644\u0651\u0647\u0650 \u0627\u0644\u0631\u064E\u062D\u0645\u064E\u0646\u0650 \u0627\u0644\u0631\u064E\u062D\u0650\u064A\u0645\u0650",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = DarkColors.Gold,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+        when {
+            verses == null -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = DarkColors.Gold)
                 }
-
-                // Ayahs
-                items(ayahs, key = { it.number }) { ayah ->
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        // Ayah number badge
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = DarkColors.SurfaceVariant
-                        ) {
-                            Text(
-                                text = "${ayah.number}",
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = DarkColors.Gold
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        // Arabic text
-                        Text(
-                            text = ayah.arabic,
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = DarkColors.TextPrimary,
-                            textAlign = TextAlign.Right,
-                            modifier = Modifier.fillMaxWidth(),
-                            lineHeight = 36.sp
-                        )
-                    }
-                }
-
-                // Translation summary
-                if (summary.isNotEmpty()) {
-                    item {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        HorizontalDivider(color = DarkColors.Border, thickness = 1.dp)
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "Penjelasan:",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = DarkColors.Gold,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = summary,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = DarkColors.TextSecondary,
-                            lineHeight = 22.sp
-                        )
-                    }
-                }
-
-                item { Spacer(modifier = Modifier.height(32.dp)) }
             }
-        } else {
-            // No text available
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        Icons.Default.MenuBook, null,
-                        tint = DarkColors.TextTertiary,
-                        modifier = Modifier.size(48.dp)
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
+            verses!!.isEmpty() -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = "Teks surah ${surah.nameIndonesian}",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = DarkColors.TextPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Teks lengkap ${surah.nameArabic} akan tersedia\npada update selanjutnya.",
+                        text = "Data surah ini tidak dapat dimuat. Coba buka kembali.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = DarkColors.TextSecondary,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(24.dp)
                     )
                 }
+            }
+            else -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(verses!!, key = { it.number }) { verse ->
+                        QuranVerseCard(verse = verse)
+                    }
+                    item { Spacer(modifier = Modifier.height(24.dp)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuranVerseCard(verse: QuranVerse) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = DarkColors.Surface),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, DarkColors.Border)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Surface(
+                color = DarkColors.Gold.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text(
+                    text = "${verse.surahNumber}:${verse.number}",
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DarkColors.Gold,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = verse.arabic,
+                modifier = Modifier.fillMaxWidth(),
+                color = DarkColors.TextPrimary,
+                fontFamily = QuranArabicFont,
+                fontSize = 29.sp,
+                lineHeight = 46.sp,
+                textAlign = TextAlign.Right
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = verse.latin,
+                style = MaterialTheme.typography.bodyMedium,
+                color = DarkColors.Gold,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = verse.translation,
+                style = MaterialTheme.typography.bodyMedium,
+                color = DarkColors.TextSecondary,
+                lineHeight = 22.sp
+            )
+            if (verse.footnote.isNotBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Catatan: ${verse.footnote}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DarkColors.TextTertiary,
+                    lineHeight = 18.sp
+                )
             }
         }
     }

@@ -1,14 +1,20 @@
 package com.sholatapp.ui.screens
 
 import android.content.Context
+import android.hardware.GeomagneticField
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.Build
+import android.view.Surface
+import android.view.WindowManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -19,18 +25,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sholatapp.calculation.PrayerCalculator
-import com.sholatapp.ui.theme.DarkColors
 import kotlin.math.*
 
-// ==================== KIBLAT COLORS ====================
 private object KiblatColors {
     val Background = Color(0xFF0A1A0A)
     val Gold = Color(0xFFD4AF37)
@@ -41,12 +45,30 @@ private object KiblatColors {
     val TextMuted = Color(0xFFA5D6A7)
     val TextDim = Color(0xFF6B9B6B)
     val Surface = Color(0xFF112211)
-    val SurfaceLight = Color(0xFF1A2E1A)
     val CardBg = Color(0xB3112211)
     val CardBorder = Color(0x33D4AF37)
 }
 
-// ==================== MAIN SCREEN ====================
+private enum class CompassSource(val displayName: String) {
+    ROTATION_VECTOR("Sensor orientasi"),
+    ACCELEROMETER_MAGNETOMETER("Sensor magnetik")
+}
+
+private data class CompassReading(
+    val azimuth: Float? = null,
+    val accuracy: Int = SensorManager.SENSOR_STATUS_UNRELIABLE,
+    val source: CompassSource? = null
+) {
+    val needsCalibration: Boolean
+        get() = azimuth != null && accuracy <= SensorManager.SENSOR_STATUS_ACCURACY_LOW
+}
+
+/**
+ * Kiblat uses the existing Kaabah-bearing formula unchanged. This screen only
+ * improves device heading: rotation-vector first, a sensor-pair fallback,
+ * screen-rotation remapping, magnetic-declination correction, and circular
+ * smoothing.
+ */
 @Composable
 fun KiblatScreen(
     context: Context,
@@ -55,24 +77,24 @@ fun KiblatScreen(
     locationName: String,
     onBack: () -> Unit
 ) {
+    // Do not replace or adjust the established Kaabah bearing calculation.
     val qiblaDirection = remember(latitude, longitude) {
         PrayerCalculator.calculateQiblaDirection(latitude, longitude)
     }
     val distanceToMecca = remember(latitude, longitude) {
         calculateDistanceToMecca(latitude, longitude)
     }
-
-    // Sensor state
-    val azimuth = rememberSensorAzimuth(context)
-    val qiblaRelative = (qiblaDirection - azimuth + 360) % 360f
+    val compass = rememberCompassHeading(context, latitude, longitude)
+    val azimuth = compass.azimuth ?: 0f
+    val qiblaRelative = ((qiblaDirection.toFloat() - azimuth + 360f) % 360f)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(KiblatColors.Background)
+            .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        // Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -100,8 +122,6 @@ fun KiblatScreen(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
-
-        // Compass
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -111,13 +131,11 @@ fun KiblatScreen(
         ) {
             KiblatCompassCanvas(
                 azimuth = azimuth,
-                qiblaDirection = qiblaRelative.toFloat()
+                qiblaDirection = qiblaRelative
             )
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Qibla info cards
+        Spacer(modifier = Modifier.height(20.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -126,7 +144,7 @@ fun KiblatScreen(
                 modifier = Modifier.weight(1f),
                 icon = { Icon(Icons.Default.Explore, null, tint = KiblatColors.Gold, modifier = Modifier.size(20.dp)) },
                 label = "Arah Kiblat",
-                value = "${String.format("%.1f", qiblaDirection)}\u00B0",
+                value = "${String.format("%.1f", qiblaDirection)}°",
                 subtitle = getDirectionName(qiblaDirection)
             )
             KiblatInfoCard(
@@ -139,18 +157,47 @@ fun KiblatScreen(
         }
 
         Spacer(modifier = Modifier.height(10.dp))
-
         KiblatInfoCard(
             modifier = Modifier.fillMaxWidth(),
             icon = { Icon(Icons.Default.Navigation, null, tint = KiblatColors.GoldLight, modifier = Modifier.size(20.dp)) },
             label = "Posisi Perangkat",
-            value = "${String.format("%.1f", azimuth)}\u00B0 ${getDirectionName(azimuth.toDouble())}",
-            subtitle = "Arah perangkat Anda saat ini"
+            value = compass.azimuth?.let { "${String.format("%.1f", it)}° ${getDirectionName(it.toDouble())}" }
+                ?: "Menunggu sensor",
+            subtitle = compass.source?.displayName ?: "Kompas tidak tersedia"
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(10.dp))
+        KiblatInfoCard(
+            modifier = Modifier.fillMaxWidth(),
+            icon = { Icon(Icons.Default.Explore, null, tint = KiblatColors.GoldLight, modifier = Modifier.size(20.dp)) },
+            label = "Status Sensor",
+            value = compassStatusTitle(compass),
+            subtitle = compassStatusSubtitle(compass)
+        )
 
-        // Instruction
+        if (compass.needsCalibration) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                color = KiblatColors.Gold.copy(alpha = 0.12f),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Info, null, tint = KiblatColors.Gold, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        "Akurasi kompas rendah. Jauhkan perangkat dari logam atau magnet, lalu gerakkan membentuk angka delapan.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = KiblatColors.TextMuted,
+                        lineHeight = 18.sp
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
         Card(
             colors = CardDefaults.cardColors(containerColor = KiblatColors.CardBg),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
@@ -175,7 +222,21 @@ fun KiblatScreen(
                 )
             }
         }
+        Spacer(modifier = Modifier.height(16.dp))
     }
+}
+
+private fun compassStatusTitle(reading: CompassReading): String = when {
+    reading.azimuth == null -> "Tidak tersedia"
+    reading.accuracy >= SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> "Siap"
+    else -> "Perlu kalibrasi"
+}
+
+private fun compassStatusSubtitle(reading: CompassReading): String = when {
+    reading.azimuth == null -> "Perangkat tidak menyediakan sensor kompas yang didukung"
+    reading.accuracy >= SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> "Akurasi tinggi • ${reading.source?.displayName.orEmpty()}"
+    reading.accuracy >= SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> "Akurasi sedang • ${reading.source?.displayName.orEmpty()}"
+    else -> "Akurasi rendah • ${reading.source?.displayName.orEmpty()}"
 }
 
 // ==================== COMPASS CANVAS ====================
@@ -368,64 +429,183 @@ private fun KiblatInfoCard(
     }
 }
 
+
 // ==================== SENSOR HELPER ====================
 @Composable
-private fun rememberSensorAzimuth(context: Context): Float {
-    val sensorManager = remember { context.getSystemService(Context.SENSOR_SERVICE) as SensorManager }
-    var azimuth by remember { mutableFloatStateOf(0f) }
+private fun rememberCompassHeading(
+    context: Context,
+    latitude: Double,
+    longitude: Double
+): CompassReading {
+    val sensorManager = remember(context) {
+        context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+    }
+    var reading by remember(latitude, longitude) { mutableStateOf(CompassReading()) }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(context, latitude, longitude) {
+        val rotationVector = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         val accelerometer = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         val magnetometer = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+        val source = if (rotationVector != null) {
+            CompassSource.ROTATION_VECTOR
+        } else if (accelerometer != null && magnetometer != null) {
+            CompassSource.ACCELEROMETER_MAGNETOMETER
+        } else {
+            null
+        }
 
-        if (accelerometer == null || magnetometer == null) {
+        if (source == null) {
+            reading = CompassReading()
             onDispose { }
             return@DisposableEffect
         }
 
+        val declination = runCatching {
+            GeomagneticField(
+                latitude.toFloat(),
+                longitude.toFloat(),
+                0f,
+                System.currentTimeMillis()
+            ).declination
+        }.getOrDefault(0f)
+        val smoother = CircularHeadingSmoother()
+        var currentAccuracy = SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM
         val gravity = FloatArray(3)
         val geomagnetic = FloatArray(3)
-        val rotationMatrix = FloatArray(9)
-        val orientation = FloatArray(3)
-        var lastUpdateTime = 0L
+        var hasGravity = false
+        var hasGeomagnetic = false
+        var lastUpdateMillis = 0L
+
+        fun publishHeading(rotationMatrix: FloatArray) {
+            val remapped = FloatArray(9)
+            val (axisX, axisY) = remapAxesForDisplay(getDisplayRotation(context))
+            if (!SensorManager.remapCoordinateSystem(rotationMatrix, axisX, axisY, remapped)) return
+            val orientation = FloatArray(3)
+            SensorManager.getOrientation(remapped, orientation)
+            val magneticHeading = normalizeDegrees(Math.toDegrees(orientation[0].toDouble()).toFloat())
+            val trueHeading = normalizeDegrees(magneticHeading + declination)
+            reading = CompassReading(
+                azimuth = smoother.smooth(trueHeading),
+                accuracy = currentAccuracy,
+                source = source
+            )
+        }
 
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
-                if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
-                    System.arraycopy(event.values, 0, gravity, 0, 3)
-                } else if (event.sensor.type == Sensor.TYPE_MAGNETIC_FIELD) {
-                    System.arraycopy(event.values, 0, geomagnetic, 0, 3)
+                val now = System.currentTimeMillis()
+                if (now - lastUpdateMillis < 35L) return
+                lastUpdateMillis = now
+
+                if (source == CompassSource.ROTATION_VECTOR && event.sensor.type == Sensor.TYPE_ROTATION_VECTOR) {
+                    val rotationMatrix = FloatArray(9)
+                    SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
+                    publishHeading(rotationMatrix)
+                    return
                 }
 
-                // Low-pass filter: update every 50ms
-                val now = System.currentTimeMillis()
-                if (now - lastUpdateTime < 50) return
-                lastUpdateTime = now
-
-                val success = SensorManager.getRotationMatrix(
-                    rotationMatrix, null, gravity, geomagnetic
-                )
-                if (success) {
-                    SensorManager.getOrientation(rotationMatrix, orientation)
-                    // Convert radians to degrees, adjust so 0=north, 90=east
-                    var azimuthDeg = Math.toDegrees(orientation[0].toDouble()).toFloat()
-                    azimuthDeg = (azimuthDeg + 360) % 360
-                    azimuth = azimuthDeg
+                if (source == CompassSource.ACCELEROMETER_MAGNETOMETER) {
+                    when (event.sensor.type) {
+                        Sensor.TYPE_ACCELEROMETER -> {
+                            lowPass(event.values, gravity, hasGravity)
+                            hasGravity = true
+                        }
+                        Sensor.TYPE_MAGNETIC_FIELD -> {
+                            lowPass(event.values, geomagnetic, hasGeomagnetic)
+                            hasGeomagnetic = true
+                        }
+                    }
+                    if (hasGravity && hasGeomagnetic) {
+                        val rotationMatrix = FloatArray(9)
+                        if (SensorManager.getRotationMatrix(rotationMatrix, null, gravity, geomagnetic)) {
+                            publishHeading(rotationMatrix)
+                        }
+                    }
                 }
             }
 
-            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+                if (sensor == null) return
+                val relevant = when (source) {
+                    CompassSource.ROTATION_VECTOR -> sensor.type == Sensor.TYPE_ROTATION_VECTOR
+                    CompassSource.ACCELEROMETER_MAGNETOMETER -> sensor.type == Sensor.TYPE_MAGNETIC_FIELD
+                }
+                if (relevant) {
+                    currentAccuracy = accuracy
+                    reading = reading.copy(accuracy = accuracy)
+                }
+            }
         }
 
-        sensorManager.registerListener(listener, accelerometer, SensorManager.SENSOR_DELAY_UI)
-        sensorManager.registerListener(listener, magnetometer, SensorManager.SENSOR_DELAY_UI)
-
-        onDispose {
-            sensorManager.unregisterListener(listener)
+        when (source) {
+            CompassSource.ROTATION_VECTOR -> {
+                sensorManager.registerListener(listener, rotationVector!!, SensorManager.SENSOR_DELAY_UI)
+            }
+            CompassSource.ACCELEROMETER_MAGNETOMETER -> {
+                sensorManager.registerListener(listener, accelerometer!!, SensorManager.SENSOR_DELAY_UI)
+                sensorManager.registerListener(listener, magnetometer!!, SensorManager.SENSOR_DELAY_UI)
+            }
         }
+
+        onDispose { sensorManager.unregisterListener(listener) }
     }
 
-    return azimuth
+    return reading
+}
+
+private fun lowPass(input: FloatArray, output: FloatArray, initialized: Boolean) {
+    if (!initialized) {
+        System.arraycopy(input, 0, output, 0, output.size)
+        return
+    }
+    val retain = 0.82f
+    output.indices.forEach { index ->
+        output[index] = retain * output[index] + (1f - retain) * input[index]
+    }
+}
+
+private class CircularHeadingSmoother(private val retain: Float = 0.80f) {
+    private var x = 0f
+    private var y = 0f
+    private var initialized = false
+
+    fun smooth(degrees: Float): Float {
+        val radians = Math.toRadians(degrees.toDouble())
+        val nextX = cos(radians).toFloat()
+        val nextY = sin(radians).toFloat()
+        if (!initialized) {
+            x = nextX
+            y = nextY
+            initialized = true
+        } else {
+            x = retain * x + (1f - retain) * nextX
+            y = retain * y + (1f - retain) * nextY
+            val magnitude = sqrt(x * x + y * y)
+            if (magnitude > 0f) {
+                x /= magnitude
+                y /= magnitude
+            }
+        }
+        return normalizeDegrees(Math.toDegrees(atan2(y.toDouble(), x.toDouble())).toFloat())
+    }
+}
+
+private fun normalizeDegrees(degrees: Float): Float = ((degrees % 360f) + 360f) % 360f
+
+@Suppress("DEPRECATION")
+private fun getDisplayRotation(context: Context): Int {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        return context.display?.rotation ?: Surface.ROTATION_0
+    }
+    val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    return windowManager.defaultDisplay.rotation
+}
+
+private fun remapAxesForDisplay(rotation: Int): Pair<Int, Int> = when (rotation) {
+    Surface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
+    Surface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Y
+    Surface.ROTATION_270 -> SensorManager.AXIS_MINUS_Y to SensorManager.AXIS_X
+    else -> SensorManager.AXIS_X to SensorManager.AXIS_Y
 }
 
 // ==================== UTILITY FUNCTIONS ====================

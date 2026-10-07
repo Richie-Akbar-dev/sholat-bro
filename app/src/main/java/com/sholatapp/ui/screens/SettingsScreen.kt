@@ -27,7 +27,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-import kotlin.math.ceil
 
 @Composable
 fun SettingsScreen(
@@ -414,10 +413,14 @@ private fun formatLocationUpdatedAt(updatedAtMillis: Long, timeZoneId: String): 
 @Composable
 private fun KhatamTargetSetting(context: Context?) {
     val prefs = remember { context?.getSharedPreferences("tilawah_prefs", android.content.Context.MODE_PRIVATE) }
-    val currentTarget = remember { prefs?.getInt("target_days", 365) ?: 365 }
-    var targetDays by remember { mutableIntStateOf(currentTarget) }
-    val versesPerDay = remember(targetDays) { ceil(6236.0 / targetDays).toInt() }
-    val progress = remember { context?.let { TilawahData.getProgress(it) } }
+    var refreshKey by remember { mutableIntStateOf(0) }
+    val progress = remember(refreshKey) { context?.let { TilawahData.getProgress(it) } }
+    val currentTarget = progress?.targetDays ?: prefs?.getInt("target_days", TilawahData.DEFAULT_TARGET_DAYS)
+        ?: TilawahData.DEFAULT_TARGET_DAYS
+    var targetDays by remember(currentTarget) { mutableIntStateOf(currentTarget) }
+    val estimatedVersesPerDay = remember(targetDays, progress?.versesRemaining) {
+        TilawahData.calculateDailyQuota(progress?.versesRemaining ?: TilawahData.TOTAL_QURAN_VERSES, targetDays)
+    }
 
     Column {
         Row(
@@ -436,16 +439,20 @@ private fun KhatamTargetSetting(context: Context?) {
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    "$targetDays hari ($versesPerDay ayat/hari)",
+                    "$targetDays hari (rencana baru: $estimatedVersesPerDay ayat/hari)",
                     style = MaterialTheme.typography.bodySmall,
                     color = DarkColors.TextSecondary
                 )
                 if (progress != null) {
-                    val versesRead = progress.totalReadDays * progress.versesPerDay
                     Text(
-                        "Progress: ${"%.1f".format(progress.completionPercent)}% ($versesRead/6236)",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = DarkColors.Gold
+                        "Progress: ${"%.1f".format(progress.completionPercent)}% (${progress.versesRead}/${TilawahData.TOTAL_QURAN_VERSES})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DarkColors.Gold
+                    )
+                    Text(
+                        "Deadline berjalan: ${TilawahData.formatDate(progress.deadlineDate)} • ${progress.calendarDaysRemaining} hari tersisa",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DarkColors.TextSecondary
                     )
                 }
             }
@@ -488,8 +495,8 @@ private fun KhatamTargetSetting(context: Context?) {
         // Save button
         Button(
             onClick = {
-                prefs?.edit()?.putInt("target_days", targetDays)?.apply()
                 TilawahData.setTargetDays(context ?: return@Button, targetDays)
+                refreshKey++
             },
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = DarkColors.Primary),
