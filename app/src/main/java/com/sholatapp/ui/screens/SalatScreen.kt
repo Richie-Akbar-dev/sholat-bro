@@ -73,7 +73,7 @@ private fun getTimePeriod(schedule: com.sholatapp.model.PrayerSchedule?): TimePe
 
 /**
  * URL gambar background untuk setiap periode waktu.
- * Diambil dari Pinterest via oEmbed — resolusi penuh (originals).
+ * Setiap URL dipilih untuk periode yang bersangkutan dan dimuat oleh Coil.
  */
 private object SalatBackgrounds {
     // Pagi: gambar masjid pagi — https://pin.it/66Y17Krlc
@@ -87,8 +87,9 @@ private object SalatBackgrounds {
     // Senja: 1 gambar — https://pin.it/7bV5qysVW
     val SENJA = "https://i.pinimg.com/originals/6a/18/4b/6a184b782a26bb1ba5d5ab563a01fb28.jpg"
 
-    // Malam: 1 gambar — https://pin.it/6rS9dbORX
-    val MALAM = "https://i.pinimg.com/originals/44/04/2d/44042d86d7134f565d32e09d3ba6cd15.jpg"
+    // Malam: Çamlıca Mosque dengan bulan purnama — pilihan pengguna.
+    // Kredit sumber: app/src/main/assets/licenses/Salat-MALAM-ATTRIBUTION.txt
+    val MALAM = "https://images.pexels.com/photos/14018202/pexels-photo-14018202.jpeg?auto=compress&cs=tinysrgb&w=1600"
 }
 
 /**
