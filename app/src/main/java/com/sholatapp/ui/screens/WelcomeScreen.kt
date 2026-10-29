@@ -36,6 +36,7 @@ import kotlinx.coroutines.launch
  * Welcome screen shown on first app launch.
  * Collects user name for personalized greeting.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun WelcomeScreen(
     onComplete: (String) -> Unit

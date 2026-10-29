@@ -195,7 +195,7 @@ private fun HeatmapCanvas(
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(7 * (cellSize + cellGap))
+            .height((cellSize + cellGap) * 7)
     ) {
         val cellPx = cellSize.toPx()
         val gapPx = cellGap.toPx()
