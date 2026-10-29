@@ -34,6 +34,6 @@ jobs:
           status="${PIPESTATUS[0]}"
           set -e
           if [ "$status" -ne 0 ]; then
-            python3 -c 'from pathlib import Path; log_tail = "\n".join(Path("gradle-build.log").read_text(errors="replace").splitlines()[-240:]); escaped = log_tail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"); print(f"::error title=Gradle build failure::{escaped}")'
+            python3 -c 'from pathlib import Path; log_tail = Path("gradle-build.log").read_text(errors="replace")[-7000:]; escaped = log_tail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"); print(f"::error title=Gradle build failure::{escaped}")'
             exit "$status"
           fi
