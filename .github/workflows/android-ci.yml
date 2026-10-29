@@ -24,4 +24,12 @@ jobs:
         run: python3 scripts/validate_quran_assets.py
 
       - name: Run unit tests and assemble debug APK
-        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon testDebugUnitTest assembleDebug 2>&1 | tee gradle-build.log
+          status="${PIPESTATUS[0]}"
+          if [ "$status" -ne 0 ]; then
+            python3 -c 'from pathlib import Path; log_tail = "\n".join(Path("gradle-build.log").read_text(errors="replace").splitlines()[-80:]); escaped = log_tail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"); print(f"::error title=Gradle build failure::{escaped}")'
+            exit "$status"
+          fi
