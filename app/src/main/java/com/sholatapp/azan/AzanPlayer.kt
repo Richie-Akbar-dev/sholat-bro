@@ -11,22 +11,22 @@ import java.io.File
  */
 class AzanPlayer(private val context: Context) {
 
+    /**
+     * Azan options available in the app.
+     * resourceId: 0 means it's a custom azan (path stored in prefs).
+     */
+    data class AzanOption(
+        val id: String,
+        val name: String,
+        val description: String,
+        val resourceId: Int
+    )
+
     companion object {
         private const val PREFS_NAME = "azan_prefs"
         private const val KEY_SELECTED_AZAN = "selected_azan"
         private const val KEY_CUSTOM_AZAN = "custom_azan_path"
         private const val KEY_AZAN_READY = "azan_ready"
-
-        /**
-         * Azan options available in the app.
-         * resourceId: 0 means it's a custom azan (path stored in prefs).
-         */
-        data class AzanOption(
-            val id: String,
-            val name: String,
-            val description: String,
-            val resourceId: Int
-        )
 
         val ALL_AZAN_OPTIONS = listOf(
             AzanOption(

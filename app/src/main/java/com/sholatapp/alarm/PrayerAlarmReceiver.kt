@@ -80,7 +80,10 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         /** Extends the auto-restore deadline for an app-owned Focus session. */
         fun scheduleDndDisable(context: Context) {
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val pendingIntent = dndDisablePendingIntent(context, PendingIntent.FLAG_UPDATE_CURRENT)
+            // FLAG_UPDATE_CURRENT creates this PendingIntent. The platform API
+            // is nullable because FLAG_NO_CREATE is also supported, so guard
+            // the creation path before handing it to AlarmManager.
+            val pendingIntent = dndDisablePendingIntent(context, PendingIntent.FLAG_UPDATE_CURRENT) ?: return
             val triggerAt = System.currentTimeMillis() + DND_DURATION_MS
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
                 alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
