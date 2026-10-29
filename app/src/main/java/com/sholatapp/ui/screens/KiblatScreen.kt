@@ -657,8 +657,6 @@ private fun rememberCompassHeading(
             lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
             stopListening()
         }
-
-        onDispose { sensorManager.unregisterListener(listener) }
     }
 
     return reading
