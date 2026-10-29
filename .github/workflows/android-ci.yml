@@ -27,8 +27,12 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
+          # GitHub invokes bash with -e. Disable it around Gradle so the
+          # failure tail can be surfaced as a Checks annotation first.
+          set +e
           ./gradlew --no-daemon testDebugUnitTest assembleDebug 2>&1 | tee gradle-build.log
           status="${PIPESTATUS[0]}"
+          set -e
           if [ "$status" -ne 0 ]; then
             python3 -c 'from pathlib import Path; log_tail = "\n".join(Path("gradle-build.log").read_text(errors="replace").splitlines()[-80:]); escaped = log_tail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"); print(f"::error title=Gradle build failure::{escaped}")'
             exit "$status"
