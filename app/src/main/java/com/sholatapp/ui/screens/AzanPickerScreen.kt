@@ -1,11 +1,15 @@
 package com.sholatapp.ui.screens
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -35,6 +39,7 @@ fun AzanPickerScreen(
     var selectedId by remember { mutableStateOf(azanPlayer.getSelectedAzanId()) }
     var previewId by remember { mutableStateOf<String?>(null) }
     var isVisible by remember { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
 
     LaunchedEffect(Unit) {
         delay(200)
@@ -53,16 +58,19 @@ fun AzanPickerScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(DarkColors.Background),
-        contentAlignment = Alignment.Center
+            .background(DarkColors.Background)
+            .safeDrawingPadding()
+            .imePadding(),
+        contentAlignment = Alignment.TopCenter
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 24.dp),
+                .fillMaxWidth()
+                .verticalScroll(scrollState)
+                .padding(horizontal = 24.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(48.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
             // Icon
             AnimatedVisibility(
@@ -121,10 +129,10 @@ fun AzanPickerScreen(
             AzanPlayer.ALL_AZAN_OPTIONS.forEachIndexed { index, option ->
                 AnimatedVisibility(
                     visible = isVisible,
-                    enter = fadeIn(animationSpec = tween(500, delayMillis = 300 + index * 100L)) +
+                    enter = fadeIn(animationSpec = tween(500, delayMillis = 300 + index * 100)) +
                             slideInVertically(
                                 initialOffsetY = { 30 },
-                                animationSpec = tween(500, delayMillis = 300 + index * 100L)
+                                animationSpec = tween(500, delayMillis = 300 + index * 100)
                             )
                 ) {
                     AzanOptionCard(
@@ -154,7 +162,7 @@ fun AzanPickerScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(28.dp))
 
             // Confirm button
             AnimatedVisibility(
@@ -194,6 +202,7 @@ fun AzanPickerScreen(
 
                     TextButton(onClick = {
                         azanPlayer.stopAzan()
+                        azanPlayer.markAzanPickerCompleted()
                         onComplete()
                     }) {
                         Text(

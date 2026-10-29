@@ -54,14 +54,15 @@ private object HomeLightColors {
 @Composable
 fun HomeScreen(
     viewModel: PrayerViewModel,
+    onRefreshLocation: () -> Unit,
     userName: String,
     onKiblatClick: () -> Unit,
-    onTasbihClick: () -> Unit,
-    onPuasaClick: () -> Unit,
     onKalenderClick: () -> Unit,
+    onMutabaahClick: () -> Unit,
     onNotificationClick: () -> Unit,
     onSettingsClick: () -> Unit,
-    onSalatClick: () -> Unit
+    onSalatClick: () -> Unit,
+    onMushafClick: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val mahfudzot = remember { MahfudzotData.getTodayMahfudzot() }
@@ -90,7 +91,8 @@ fun HomeScreen(
                 HomeHeaderSection(
                     locationAddress = uiState.locationAddress,
                     isLoading = uiState.isLoading,
-                    onRefreshLocation = { viewModel.detectLocation() },
+                    timeZone = schedule?.timeZone,
+                    onRefreshLocation = onRefreshLocation,
                     onNotificationClick = onNotificationClick,
                     onSettingsClick = onSettingsClick
                 )
@@ -118,9 +120,9 @@ fun HomeScreen(
                 // Quick Actions
                 QuickActionsSection(
                     onKiblatClick = onKiblatClick,
-                    onTasbihClick = onTasbihClick,
-                    onPuasaClick = onPuasaClick,
-                    onKalenderClick = onKalenderClick
+                    onMushafClick = onMushafClick,
+                    onKalenderClick = onKalenderClick,
+                    onMutabaahClick = onMutabaahClick
                 )
 
                 // Prayer Tracking List
@@ -128,7 +130,8 @@ fun HomeScreen(
                     PrayerTrackingSection(
                         schedule = schedule,
                         checkedPrayers = uiState.checkedPrayers,
-                        onCheckPrayer = { viewModel.checkPrayer(it) }
+                        onCheckPrayer = { viewModel.checkPrayer(it) },
+                        onUncheckPrayer = { viewModel.uncheckPrayer(it) }
                     )
                 }
 
@@ -174,11 +177,12 @@ fun HomeScreen(
 private fun HomeHeaderSection(
     locationAddress: String,
     isLoading: Boolean,
+    timeZone: java.util.TimeZone?,
     onRefreshLocation: () -> Unit,
     onNotificationClick: () -> Unit,
     onSettingsClick: () -> Unit
 ) {
-    val today = Calendar.getInstance()
+    val today = Calendar.getInstance(timeZone ?: java.util.TimeZone.getDefault())
     val dayNames = arrayOf("Ahad", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu")
     val monthNames = arrayOf(
         "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -211,15 +215,35 @@ private fun HomeHeaderSection(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            // Ikon kanan atas: notifikasi + pengaturan
+            // Ikon kanan atas: perbarui lokasi, riwayat notifikasi, pengaturan
             Row {
+                IconButton(
+                    onClick = onRefreshLocation,
+                    enabled = !isLoading,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = HomeLightColors.HeroGreen
+                        )
+                    } else {
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = "Perbarui lokasi",
+                            tint = HomeLightColors.TextSecondary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
                 IconButton(
                     onClick = onNotificationClick,
                     modifier = Modifier.size(36.dp)
                 ) {
                     Icon(
-                        Icons.Default.Notifications,
-                        contentDescription = "Notifikasi",
+                        Icons.Default.History,
+                        contentDescription = "Riwayat notifikasi",
                         tint = HomeLightColors.TextSecondary,
                         modifier = Modifier.size(22.dp)
                     )
@@ -315,11 +339,7 @@ private fun NextPrayerHeroCard(
     schedule: com.sholatapp.model.PrayerSchedule,
     uiState: UiState
 ) {
-    val cal = Calendar.getInstance()
-    val nextPrayer = schedule.getNextPrayer(
-        cal.get(Calendar.HOUR_OF_DAY),
-        cal.get(Calendar.MINUTE)
-    )
+    val nextPrayer = schedule.getNextPrayer()
     val countdown = uiState.countdownSeconds
 
     Card(
@@ -432,9 +452,8 @@ private fun PrayerTimesGrid(
     checkedPrayers: Set<String>,
     onSalatClick: () -> Unit
 ) {
-    val cal = Calendar.getInstance()
-    val currentSeconds = cal.get(Calendar.HOUR_OF_DAY) * 3600 + cal.get(Calendar.MINUTE) * 60
-    val nextPrayer = schedule.getNextPrayer(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
+    val currentSeconds = schedule.currentSeconds()
+    val nextPrayer = schedule.getNextPrayer()
 
     Column(
         modifier = Modifier
@@ -607,9 +626,9 @@ private fun PrayerTimeCard(
 @Composable
 private fun QuickActionsSection(
     onKiblatClick: () -> Unit,
-    onTasbihClick: () -> Unit,
-    onPuasaClick: () -> Unit,
-    onKalenderClick: () -> Unit
+    onMushafClick: () -> Unit,
+    onKalenderClick: () -> Unit,
+    onMutabaahClick: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -628,22 +647,16 @@ private fun QuickActionsSection(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-        QuickActionItem(
+            QuickActionItem(
                 icon = Icons.Default.Explore,
                 label = "Kiblat",
                 onClick = onKiblatClick,
                 modifier = Modifier.weight(1f)
             )
             QuickActionItem(
-                icon = Icons.Default.TouchApp,
-                label = "Tasbih",
-                onClick = onTasbihClick,
-                modifier = Modifier.weight(1f)
-            )
-            QuickActionItem(
-                icon = Icons.Default.Brightness3,
-                label = "Puasa",
-                onClick = onPuasaClick,
+                icon = Icons.Default.MenuBook,
+                label = "Mushaf",
+                onClick = onMushafClick,
                 modifier = Modifier.weight(1f)
             )
             QuickActionItem(
@@ -653,9 +666,67 @@ private fun QuickActionsSection(
                 modifier = Modifier.weight(1f)
             )
         }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        MutabaahQuickAction(onClick = onMutabaahClick)
     }
 
     Spacer(modifier = Modifier.height(16.dp))
+}
+
+@Composable
+private fun MutabaahQuickAction(onClick: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = HomeLightColors.Surface),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(0.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(HomeLightColors.GoldLight),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.FactCheck,
+                    contentDescription = "Mutabaah",
+                    tint = HomeLightColors.HeroGreen,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Mutabaah",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = HomeLightColors.TextPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Checklist ibadah harian & statistik istiqamah",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = HomeLightColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = HomeLightColors.TextTertiary
+            )
+        }
+    }
 }
 
 @Composable
@@ -707,10 +778,10 @@ private fun QuickActionItem(
 private fun PrayerTrackingSection(
     schedule: com.sholatapp.model.PrayerSchedule,
     checkedPrayers: Set<String>,
-    onCheckPrayer: (String) -> Unit
+    onCheckPrayer: (String) -> Unit,
+    onUncheckPrayer: (String) -> Unit
 ) {
-    val cal = Calendar.getInstance()
-    val currentSeconds = cal.get(Calendar.HOUR_OF_DAY) * 3600 + cal.get(Calendar.MINUTE) * 60
+    val currentSeconds = schedule.currentSeconds()
     val prayers = schedule.prayerList
     val checkedCount = prayers.count { it.nameKey in checkedPrayers }
 
@@ -763,13 +834,17 @@ private fun PrayerTrackingSection(
         ) {
             prayers.forEachIndexed { index, prayer ->
                 val isChecked = prayer.nameKey in checkedPrayers
-                val isPassed = prayer.totalSeconds <= currentSeconds && !isChecked
+                val hasStarted = prayer.totalSeconds <= currentSeconds
 
                 PrayerTrackingItem(
                     prayer = prayer,
                     isChecked = isChecked,
+                    isActionAvailable = isChecked || hasStarted,
                     isLast = index == prayers.lastIndex,
-                    onCheck = { onCheckPrayer(prayer.nameKey) }
+                    onClick = {
+                        if (isChecked) onUncheckPrayer(prayer.nameKey)
+                        else onCheckPrayer(prayer.nameKey)
+                    }
                 )
             }
         }
@@ -780,13 +855,14 @@ private fun PrayerTrackingSection(
 private fun PrayerTrackingItem(
     prayer: PrayerInfo,
     isChecked: Boolean,
+    isActionAvailable: Boolean,
     isLast: Boolean,
-    onCheck: () -> Unit
+    onClick: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onCheck() }
+            .clickable(enabled = isActionAvailable, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Row(
@@ -826,7 +902,11 @@ private fun PrayerTrackingItem(
             Text(
                 text = prayer.name,
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (isChecked) HomeLightColors.PassedText else HomeLightColors.TextPrimary,
+                color = when {
+                    isChecked -> HomeLightColors.PassedText
+                    !isActionAvailable -> HomeLightColors.TextTertiary
+                    else -> HomeLightColors.TextPrimary
+                },
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f)
             )
@@ -835,7 +915,11 @@ private fun PrayerTrackingItem(
             Text(
                 text = prayer.timeString,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (isChecked) HomeLightColors.PassedText else HomeLightColors.TextSecondary
+                color = when {
+                    isChecked -> HomeLightColors.PassedText
+                    !isActionAvailable -> HomeLightColors.TextTertiary
+                    else -> HomeLightColors.TextSecondary
+                }
             )
         }
 

@@ -5,30 +5,18 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.sholatapp.azan.AzanPlaybackService
 import com.sholatapp.azan.AzanPlayer
 import com.sholatapp.dnd.DndHelper
 import com.sholatapp.notification.NotificationHelper
+import com.sholatapp.widget.PrayerWidgetReceiver
 
-/**
- * Receiver yang menangani alarm sholat (utama & persiapan).
- *
- * Saat alarm utama menyala:
- * 1. Tampilkan notifikasi sholat
- * 2. Putar azan jika tersedia
- * 3. Aktifkan DND jika fitur Focus Mode diaktifkan di Settings
- * 4. Jadwalkan auto-disable DND setelah 30 menit
- */
+/** Handles prayer/preparation alarms and the app-owned temporary DND session. */
 class PrayerAlarmReceiver : BroadcastReceiver() {
 
-    companion object {
-        private const val DND_DURATION_MS = 30 * 60 * 1000L // 30 menit
-        private const val ACTION_DISABLE_DND = "com.sholatapp.action.DISABLE_DND"
-    }
-
     override fun onReceive(context: Context, intent: Intent) {
-        // Handle DND auto-disable callback
         if (ACTION_DISABLE_DND == intent.action) {
-            DndHelper.disableDnd(context)
+            DndHelper.restoreDndIfOwned(context)
             return
         }
 
@@ -41,61 +29,34 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         notificationHelper.createNotificationChannel()
 
         if (isPrep) {
-            // Prep alarm: 20 min before - wake up notification
             notificationHelper.showPrepNotification(
                 prayerName = prayerName,
                 prayerTime = prayerTime,
                 notificationId = notificationId
             )
-        } else {
-            // Main alarm: azan time
-            notificationHelper.showPrayerNotification(
-                prayerName = prayerName,
-                prayerTime = prayerTime,
-                notificationId = notificationId
-            )
-            // Play azan audio if available
-            try {
-                val azanPlayer = AzanPlayer(context)
-                if (azanPlayer.isAzanAvailable()) {
-                    azanPlayer.playAzan()
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-
-            // DND Focus Mode: aktifkan DND jika diaktifkan di settings
-            val prefs = context.getSharedPreferences("sholat_prefs", Context.MODE_PRIVATE)
-            val isDndEnabled = prefs.getBoolean("dnd_enabled", false)
-            if (isDndEnabled) {
-                DndHelper.enableDnd(context)
-                scheduleDndDisable(context)
-            }
+            return
         }
-    }
 
-    /**
-     * Jadwalkan auto-disable DND setelah DND_DURATION_MS (30 menit).
-     * Menggunakan AlarmManager agar tetap berjalan meskipun app di-background.
-     */
-    private fun scheduleDndDisable(context: Context) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
-            action = ACTION_DISABLE_DND
-        }
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            999, // khusus untuk DND disable
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        notificationHelper.showPrayerNotification(
+            prayerName = prayerName,
+            prayerTime = prayerTime,
+            notificationId = notificationId
         )
-        val triggerAt = System.currentTimeMillis() + DND_DURATION_MS
+        // Make the newly due prayer actionable immediately rather than waiting
+        // for the Widget's 15-minute periodic refresh.
+        PrayerWidgetReceiver.updateAllWidgets(context)
 
-        // Gunakan setAndAllowWhileIdle agar tetap jalan saat Doze
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
-        } else {
-            alarmManager.set(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+        // Foreground playback is resilient when this receiver finishes. Keep a
+        // small direct-player fallback for devices that reject a background FGS
+        // start under their own power-management policy.
+        if (AzanPlayer(context).isAzanAvailable()) {
+            runCatching { AzanPlaybackService.start(context) }
+                .onFailure { AzanPlayer(context).playAzan() }
+        }
+
+        val prefs = context.getSharedPreferences("sholat_prefs", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("dnd_enabled", false) && DndHelper.enableDnd(context)) {
+            scheduleDndDisable(context)
         }
     }
 
@@ -109,5 +70,42 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             else -> 0
         }
         return if (isPrep) base + 100 else base + 200
+    }
+
+    companion object {
+        private const val DND_DURATION_MS = 30 * 60 * 1000L
+        private const val ACTION_DISABLE_DND = "com.sholatapp.action.DISABLE_DND"
+        private const val REQUEST_CODE_DND_DISABLE = 999
+
+        /** Extends the auto-restore deadline for an app-owned Focus session. */
+        fun scheduleDndDisable(context: Context) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val pendingIntent = dndDisablePendingIntent(context, PendingIntent.FLAG_UPDATE_CURRENT)
+            val triggerAt = System.currentTimeMillis() + DND_DURATION_MS
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+            } else {
+                alarmManager.set(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+            }
+        }
+
+        /** Cancels a pending restore when Focus Mode is switched off manually. */
+        fun cancelDndDisable(context: Context) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val pendingIntent = dndDisablePendingIntent(context, PendingIntent.FLAG_NO_CREATE)
+            pendingIntent?.let(alarmManager::cancel)
+        }
+
+        private fun dndDisablePendingIntent(context: Context, flags: Int): PendingIntent? {
+            val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
+                action = ACTION_DISABLE_DND
+            }
+            return PendingIntent.getBroadcast(
+                context,
+                REQUEST_CODE_DND_DISABLE,
+                intent,
+                flags or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
     }
 }

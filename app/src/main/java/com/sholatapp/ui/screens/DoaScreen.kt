@@ -4,8 +4,10 @@ import android.content.Context
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -27,13 +29,13 @@ import com.sholatapp.model.DoaItem
 import com.sholatapp.ui.theme.DarkColors
 
 @Composable
-fun DoaScreen() {
+fun DoaScreen(onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
     var selectedCategory by remember { mutableStateOf<DoaCategory?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     val prefs = context.getSharedPreferences("doa_favorites", Context.MODE_PRIVATE)
     
-    val allDoa = remember { DoaData.getAllDoa().toMutableList() }
+    val allDoa: List<DoaItem> = remember { DoaData.getAllDoa() }
 
     // Favorite status stored as Compose state so toggling triggers recomposition
     val favoriteIds = remember {
@@ -70,12 +72,30 @@ fun DoaScreen() {
                 .background(DarkColors.PrimaryDark)
                 .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
-            Text(
-                text = "Kumpulan Doa",
-                style = MaterialTheme.typography.headlineSmall,
-                color = DarkColors.Gold,
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (onBack != null) {
+                    IconButton(
+                        onClick = { onBack?.invoke() },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ArrowBack,
+                            contentDescription = "Kembali",
+                            tint = DarkColors.Gold
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text(
+                    text = "Kumpulan Doa",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = DarkColors.Gold,
+                    fontWeight = FontWeight.Bold
+                )
+            }
             Spacer(modifier = Modifier.height(12.dp))
             
             // Search bar
@@ -114,7 +134,9 @@ fun DoaScreen() {
             
             // Category chips - scrollable
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 // "Semua" chip

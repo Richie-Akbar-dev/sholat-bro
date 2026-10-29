@@ -19,5 +19,6 @@
     <string name="alarm_disabled">Alarm dinonaktifkan</string>
     <string name="detecting_location">Mendeteksi lokasi...</string>
     <string name="countdown_format">%02d:%02d:%02d</string>
-    <string name="widget_description">Widget waktu sholat berikutnya dengan jam analog dan kutipan motivasi</string>
+    <string name="widget_description">Widget waktu sholat berikutnya dengan jam analog dan Mahfudzot Arab</string>
+    <string name="countdown_widget_description">Widget countdown transparan untuk sisa waktu salat aktif atau jadwal berikutnya</string>
 </resources>

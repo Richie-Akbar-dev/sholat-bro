@@ -1,10 +1,12 @@
 package com.sholatapp
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -35,7 +37,7 @@ import com.sholatapp.viewmodel.PrayerViewModel
 enum class AppTab(val label: String, val icon: ImageVector) {
     BERANDA("Beranda", Icons.Default.Home),
     SALAT("Salat", Icons.Default.AccessTime),
-    TASBIH("Tasbih", Icons.Default.TouchApp),
+    TASBIH("Dzikir", Icons.Default.TouchApp),
     PUASA("Puasa", Icons.Default.Brightness3),
     PROFIL("Profil", Icons.Default.Person)
 }
@@ -45,6 +47,10 @@ class MainActivity : ComponentActivity() {
     private val viewModel: PrayerViewModel by viewModels()
     private val appPrefs by lazy { getSharedPreferences("sholatapp_prefs", MODE_PRIVATE) }
     private val azanPlayer by lazy { AzanPlayer(this) }
+    private var requestedTab by mutableStateOf<AppTab?>(null)
+    // A separate event counter lets a second Widget tap reopen Salat even when
+    // the requested tab value is already SALAT.
+    private var requestedTabEvent by mutableIntStateOf(0)
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -56,6 +62,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedTab = tabForIntent(intent)
         requestPermissions()
         checkExactAlarmPermission()
 
@@ -85,17 +92,38 @@ class MainActivity : ComponentActivity() {
                     }
                     // Step 3: Main app
                     else -> {
-                        // Handle widget tap → open Salat tab
-                        val openTab = intent.getStringExtra("open_tab")
+                        // Widget taps must work both on a cold start and when
+                        // this Activity is already alive and receives onNewIntent.
                         var selectedTab by remember {
-                            mutableStateOf(
-                                if (openTab == "salat") AppTab.SALAT
-                                else AppTab.BERANDA
-                            )
+                            mutableStateOf(requestedTab ?: AppTab.BERANDA)
+                        }
+                        LaunchedEffect(requestedTabEvent) {
+                            requestedTab?.let { selectedTab = it }
                         }
                         var showKiblat by remember { mutableStateOf(false) }
                         var showKalender by remember { mutableStateOf(false) }
+                        var showMushaf by remember { mutableStateOf(false) }
+                        var showQuran by remember { mutableStateOf(false) }
+                        var showDoa by remember { mutableStateOf(false) }
+                        var showMutabaah by remember { mutableStateOf(false) }
+                        var showNotificationHistory by remember { mutableStateOf(false) }
                         var showAzanPicker by remember { mutableStateOf(false) }
+                        val hasOpenOverlay = showKiblat || showKalender || showMushaf || showQuran ||
+                            showDoa || showMutabaah || showNotificationHistory || showAzanPicker
+
+                        BackHandler(enabled = hasOpenOverlay) {
+                            when {
+                                showAzanPicker -> showAzanPicker = false
+                                showNotificationHistory -> showNotificationHistory = false
+                                showDoa -> showDoa = false
+                                showQuran -> showQuran = false
+                                showMushaf -> showMushaf = false
+                                showMutabaah -> showMutabaah = false
+                                showKalender -> showKalender = false
+                                showKiblat -> showKiblat = false
+                            }
+                        }
+
                         val uiState by viewModel.uiState.collectAsState()
                         val userName = remember {
                             appPrefs.getString("user_name", "") ?: ""
@@ -104,40 +132,59 @@ class MainActivity : ComponentActivity() {
                         Scaffold(
                             containerColor = DarkColors.Background,
                             bottomBar = {
-                                BottomNavBar(
-                                    selectedTab = selectedTab,
-                                    onTabSelected = { selectedTab = it }
-                                )
+                                if (!hasOpenOverlay) {
+                                    BottomNavBar(
+                                        selectedTab = selectedTab,
+                                        onTabSelected = { selectedTab = it }
+                                    )
+                                }
                             }
                         ) { paddingValues ->
                             Box(modifier = Modifier.padding(paddingValues)) {
                                 when (selectedTab) {
                                     AppTab.BERANDA -> HomeScreen(
                                         viewModel = viewModel,
+                                        onRefreshLocation = ::refreshLocationWithPermission,
                                         userName = userName,
                                         onKiblatClick = { showKiblat = true },
-                                        onTasbihClick = { selectedTab = AppTab.TASBIH },
-                                        onPuasaClick = { selectedTab = AppTab.PUASA },
                                         onKalenderClick = { showKalender = true },
-                                        onNotificationClick = { /* TODO: Notifikasi */ },
+                                        onMutabaahClick = { showMutabaah = true },
+                                        onNotificationClick = { showNotificationHistory = true },
                                         onSettingsClick = { selectedTab = AppTab.PROFIL },
-                                        onSalatClick = { selectedTab = AppTab.SALAT }
+                                        onSalatClick = { selectedTab = AppTab.SALAT },
+                                        onMushafClick = { showMushaf = true }
                                     )
                                     AppTab.SALAT -> SalatScreen(
-                                        viewModel = viewModel
+                                        viewModel = viewModel,
+                                        onRefreshLocation = ::refreshLocationWithPermission
                                     )
-                                    AppTab.TASBIH -> DzikirScreen()
-                                    AppTab.PUASA -> PuasaScreen(viewModel = viewModel)
+                                    AppTab.TASBIH -> DzikirScreen(
+                                        prayerSchedule = uiState.prayerSchedule,
+                                        onQuranClick = { showQuran = true },
+                                        onDoaClick = { showDoa = true }
+                                    )
+                                    AppTab.PUASA -> PuasaScreen(
+                                        viewModel = viewModel,
+                                        onRefreshLocation = ::refreshLocationWithPermission
+                                    )
                                     AppTab.PROFIL -> SettingsScreen(
                                         uiState = uiState,
                                         onToggleAlarm = { viewModel.toggleAlarm(it) },
                                         onTogglePrepAlarm = { viewModel.togglePrepAlarm(it) },
                                         onToggleDnd = { viewModel.toggleDnd(it) },
+                                        onRefreshLocation = ::refreshLocationWithPermission,
+                                        onTimeZoneChange = { viewModel.setTimeZoneOverride(it) },
                                         context = this@MainActivity,
                                         onResetDzikir = {
-                                            val dp = getSharedPreferences("dzikir_prefs", MODE_PRIVATE)
-                                            dp.edit().clear().apply()
-                                            android.widget.Toast.makeText(this@MainActivity, "Progress dzikir direset", android.widget.Toast.LENGTH_SHORT).show()
+                                            val reset = DzikirProgressStore.resetActive(
+                                                context = this@MainActivity,
+                                                schedule = uiState.prayerSchedule
+                                            )
+                                            android.widget.Toast.makeText(
+                                                this@MainActivity,
+                                                "Progress Dzikir aktif direset (${reset.activePrayerName})",
+                                                android.widget.Toast.LENGTH_SHORT
+                                            ).show()
                                         },
                                         onChangeAzan = { showAzanPicker = true }
                                     )
@@ -150,6 +197,8 @@ class MainActivity : ComponentActivity() {
                                         latitude = uiState.latitude,
                                         longitude = uiState.longitude,
                                         locationName = uiState.locationAddress,
+                                        isLocationAvailable = uiState.isLocationAvailable,
+                                        onRefreshLocation = ::refreshLocationWithPermission,
                                         onBack = { showKiblat = false }
                                     )
                                 }
@@ -157,6 +206,39 @@ class MainActivity : ComponentActivity() {
                                 // Kalender overlay
                                 if (showKalender) {
                                     KalenderScreen(onBack = { showKalender = false })
+                                }
+
+                                // Mutabaah overlay, opened from Beranda.
+                                if (showMutabaah) {
+                                    IbadahScreen(onBack = { showMutabaah = false })
+                                }
+
+                                // Scheduled Mushaf overlay, opened from Beranda.
+                                if (showMushaf) {
+                                    MushafScheduleScreen(
+                                        context = this@MainActivity,
+                                        onBack = { showMushaf = false }
+                                    )
+                                }
+
+                                // Full Al-Qur'an overlay, opened from Dzikir.
+                                if (showQuran) {
+                                    QuranScreen(
+                                        context = this@MainActivity,
+                                        onBack = { showQuran = false }
+                                    )
+                                }
+
+                                // Doa overlay, opened from Dzikir.
+                                if (showDoa) {
+                                    DoaScreen(onBack = { showDoa = false })
+                                }
+
+                                // Notification history overlay, opened from Home.
+                                if (showNotificationHistory) {
+                                    NotificationHistoryScreen(
+                                        onBack = { showNotificationHistory = false }
+                                    )
                                 }
 
                                 // Azan picker overlay (from Settings)
@@ -174,9 +256,48 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        tabForIntent(intent)?.let {
+            requestedTab = it
+            requestedTabEvent++
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // A checklist tap can be made from the Widget while the app is away.
+        // Reload the shared source when the activity becomes visible again.
+        viewModel.refreshChecklist()
+        PrayerWidgetReceiver.updateAllWidgets(this)
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         azanPlayer.stopAzan()
+    }
+
+    private fun tabForIntent(intent: Intent?): AppTab? = when (intent?.getStringExtra("open_tab")) {
+        "salat" -> AppTab.SALAT
+        else -> null
+    }
+
+    /** Re-requests foreground location when a recovery CTA is tapped. */
+    private fun refreshLocationWithPermission() {
+        val hasLocation =
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (hasLocation) {
+            viewModel.detectLocation()
+        } else {
+            permissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
     }
 
     private fun requestPermissions() {

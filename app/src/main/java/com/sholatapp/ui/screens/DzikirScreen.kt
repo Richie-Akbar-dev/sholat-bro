@@ -9,13 +9,15 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,82 +33,146 @@ import androidx.compose.ui.unit.sp
 import com.sholatapp.data.DzikirData
 import com.sholatapp.model.DzikirCategory
 import com.sholatapp.model.DzikirItem
+import com.sholatapp.model.PrayerSchedule
 import com.sholatapp.ui.theme.DarkColors
-import java.text.SimpleDateFormat
-import java.util.*
+import kotlinx.coroutines.delay
 
+/**
+ * Daily dzikir screen. "Setelah Sholat" has its own storage window per fardhu
+ * prayer, while the other categories retain their normal daily progress.
+ */
 @Composable
-fun DzikirScreen() {
+fun DzikirScreen(
+    prayerSchedule: PrayerSchedule? = null,
+    onQuranClick: () -> Unit = {},
+    onDoaClick: () -> Unit = {}
+) {
     val context = LocalContext.current
+    val prefs = remember(context) {
+        context.getSharedPreferences("dzikir_prefs", Context.MODE_PRIVATE)
+    }
+    val allDzikir = remember { DzikirData.getAllDzikir() }
     var selectedCategory by remember { mutableStateOf(DzikirCategory.PAGI) }
-    val prefs = context.getSharedPreferences("dzikir_prefs", Context.MODE_PRIVATE)
-    val todayKey = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
-    
-    // Load today's progress
-    val progressMap = remember(todayKey) {
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    // A short tick lets an open screen switch to the next salat window without
+    // needing a relaunch. The coroutine is cancelled when this screen leaves.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            nowMillis = System.currentTimeMillis()
+        }
+    }
+
+    val todayKey = remember(nowMillis, prayerSchedule?.timeZoneId) {
+        dzikirDateKey(prayerSchedule, nowMillis)
+    }
+    val afterPrayerWindow = remember(prayerSchedule, nowMillis / 30_000L) {
+        resolveDzikirPrayerWindow(prayerSchedule, nowMillis)
+    }
+
+    fun storageKey(item: DzikirItem): String = when (item.category) {
+        DzikirCategory.SETELAH_SHOLAT -> "after_prayer_${afterPrayerWindow.key}_${item.id}"
+        else -> "${todayKey}_${item.id}"
+    }
+
+    val progressMap = remember(todayKey, afterPrayerWindow.key) {
         mutableStateMapOf<String, Int>().apply {
-            DzikirData.getAllDzikir().forEach { item ->
-                val saved = prefs.getInt("${todayKey}_${item.id}", 0)
-                this[item.id] = saved
+            allDzikir.forEach { item ->
+                this[item.id] = prefs.getInt(storageKey(item), 0)
             }
         }
     }
-    
-    // Total completed
-    val totalCompleted by remember {
-        derivedStateOf {
-            DzikirData.getAllDzikir().count { item ->
-                (progressMap[item.id] ?: 0) >= item.targetCount
-            }
-        }
+
+    val totalCompleted = allDzikir.count { item ->
+        (progressMap[item.id] ?: 0) >= item.targetCount
     }
-    val totalItems = DzikirData.getAllDzikir().filter { it.category == selectedCategory }.size
-    val completedInCategory = DzikirData.getAllDzikir().filter { 
-        it.category == selectedCategory && (progressMap[it.id] ?: 0) >= it.targetCount 
-    }.size
+    val filteredItems = allDzikir.filter { it.category == selectedCategory }
+    val completedInCategory = filteredItems.count { item ->
+        (progressMap[item.id] ?: 0) >= item.targetCount
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(DarkColors.Background)
     ) {
-        // Header
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(DarkColors.PrimaryDark)
                 .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
-            Text(
-                text = "Dzikir Harian",
-                style = MaterialTheme.typography.headlineSmall,
-                color = DarkColors.Gold,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "$totalCompleted/${DzikirData.getAllDzikir().size} dzikir selesai hari ini",
-                style = MaterialTheme.typography.bodyMedium,
-                color = DarkColors.TextSecondary
-            )
-            
-            // Category tabs
-            Spacer(modifier = Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Dzikir Harian",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = DarkColors.Gold,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "$totalCompleted/${allDzikir.size} dzikir selesai hari ini",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = DarkColors.TextSecondary
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onQuranClick, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.MenuBook,
+                            contentDescription = null,
+                            tint = DarkColors.Gold,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Al-Qur'an",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = DarkColors.Gold,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    TextButton(onClick = onDoaClick, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.MenuBook,
+                            contentDescription = null,
+                            tint = DarkColors.Gold,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Doa",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = DarkColors.Gold,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                DzikirCategory.entries.forEach { cat ->
-                    val isSelected = cat == selectedCategory
+                DzikirCategory.entries.forEach { category ->
+                    val isSelected = category == selectedCategory
                     Surface(
                         modifier = Modifier
                             .clip(RoundedCornerShape(20.dp))
-                            .clickable { selectedCategory = cat },
+                            .clickable { selectedCategory = category },
                         color = if (isSelected) DarkColors.Gold else DarkColors.Surface,
                         shape = RoundedCornerShape(20.dp)
                     ) {
                         Text(
-                            text = cat.displayName,
+                            text = category.displayName,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isSelected) Color.Black else DarkColors.TextSecondary,
@@ -115,11 +181,38 @@ fun DzikirScreen() {
                     }
                 }
             }
+
+            if (selectedCategory == DzikirCategory.SETELAH_SHOLAT) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    color = DarkColors.Surface.copy(alpha = 0.85f),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AccessTime,
+                            contentDescription = null,
+                            tint = DarkColors.Gold,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(7.dp))
+                        Text(
+                            text = "Slot aktif: setelah ${afterPrayerWindow.prayerName} (${afterPrayerWindow.prayerTime}). Counter dimulai ulang saat waktu salat berikutnya masuk.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DarkColors.TextSecondary
+                        )
+                    }
+                }
+            }
         }
 
-        // Progress bar for category
         LinearProgressIndicator(
-            progress = { if (totalItems > 0) completedInCategory.toFloat() / totalItems else 0f },
+            progress = {
+                if (filteredItems.isEmpty()) 0f else completedInCategory.toFloat() / filteredItems.size
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(3.dp),
@@ -128,8 +221,6 @@ fun DzikirScreen() {
             strokeCap = StrokeCap.Round
         )
 
-        // Dzikir list
-        val filteredItems = DzikirData.getAllDzikir().filter { it.category == selectedCategory }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -141,8 +232,7 @@ fun DzikirScreen() {
                     currentCount = progressMap[item.id] ?: 0,
                     onCount = { newCount ->
                         progressMap[item.id] = newCount
-                        prefs.edit().putInt("${todayKey}_${item.id}", newCount).apply()
-                        // Vibrate on tap
+                        prefs.edit().putInt(storageKey(item), newCount).apply()
                         val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
                         if (vibrator?.hasVibrator() == true) {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

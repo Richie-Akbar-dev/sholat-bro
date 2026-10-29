@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.sholatapp.MainActivity
 
@@ -30,6 +31,10 @@ class NotificationHelper(private val context: Context) {
      * Create notification channels (required for Android 8.0+).
      */
     fun createNotificationChannel() {
+        // Notification channels were introduced in Android 8.0. Notifications on
+        // Android 7.0–7.1 work without them, so never instantiate this API there.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+
         // Main prayer channel
         val mainChannel = NotificationChannel(
             CHANNEL_ID,
@@ -75,10 +80,19 @@ class NotificationHelper(private val context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val title = "Waktunya $prayerName!"
+        val message = "Sudah masuk waktu $prayerName pukul $prayerTime. Segera laksanakan sholat."
+        NotificationHistoryStore.record(
+            context = context,
+            title = title,
+            message = message,
+            type = "prayer"
+        )
+
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Waktunya $prayerName!")
-            .setContentText("Sudah masuk waktu $prayerName pukul $prayerTime. Segera laksanakan sholat.")
+            .setContentTitle(title)
+            .setContentText(message)
             .setStyle(
                 NotificationCompat.BigTextStyle()
                     .bigText("Sudah masuk waktu $prayerName pukul $prayerTime.\nSegera laksanakan sholat.")
@@ -108,10 +122,19 @@ class NotificationHelper(private val context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val title = "Bangun! $prayerName dalam 20 menit"
+        val message = "Waktu $prayerName pukul $prayerTime. Segera bersiap-siap dan berwudhu."
+        NotificationHistoryStore.record(
+            context = context,
+            title = title,
+            message = message,
+            type = "prep"
+        )
+
         val notification = NotificationCompat.Builder(context, PREP_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("Bangun! $prayerName dalam 20 menit")
-            .setContentText("Waktu $prayerName pukul $prayerTime. Segera bersiap-siap dan berwudhu.")
+            .setContentTitle(title)
+            .setContentText(message)
             .setStyle(
                 NotificationCompat.BigTextStyle()
                     .bigText("Waktu $prayerName pukul $prayerTime.\nSegera bersiap-siap dan berwudhu.")

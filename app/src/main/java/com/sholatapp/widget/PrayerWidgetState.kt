@@ -1,43 +1,29 @@
 package com.sholatapp.widget
 
-/**
- * Represents the state displayed by the prayer widget.
- * All data is computed from SharedPreferences + PrayerCalculator.
- */
+/** Represents the prayer data rendered by one Widget instance. */
 data class PrayerWidgetState(
+    val isLocationAvailable: Boolean = false,
+    /** Prayer displayed in the checklist pill. */
     val nextPrayerName: String = "Subuh",
+    val nextPrayerNameKey: String = "",
+    val nextPrayerDateKey: String = "",
     val nextPrayerTime: String = "--:--",
-    val nextPrayerTotalSeconds: Int = 0,
-    val secondPrayerTotalSeconds: Int = 0,
+    /** The analog markers always represent the next two scheduled prayers. */
+    val nextScheduledPrayerTotalSeconds: Int = 0,
+    val followingScheduledPrayerTotalSeconds: Int = 0,
+    val showPrayerHands: Boolean = false,
     val currentHour: Int = 0,
     val currentMinute: Int = 0,
     val currentSecond: Int = 0,
     val isChecked: Boolean = false,
+    /** True only when the pill represents a prayer whose time has entered. */
+    val isChecklistActionAvailable: Boolean = false,
     val mahfudzotArabic: String = "",
-    val mahfudzotMeaning: String = "",
-    val minutesUntilPrayer: Int = 0,
-    val isPrayerPassed: Boolean = false
+    val mahfudzotMeaning: String = ""
 ) {
-    /**
-     * Pill alpha: 1.0 when upcoming, fades when passed.
-     */
-    val pillAlpha: Float
-        get() = when {
-            isChecked -> 0.3f
-            isPrayerPassed -> 0.3f
-            minutesUntilPrayer <= 30 -> 0.7f
-            else -> 1.0f
-        }
-
-    /**
-     * Whether the pill should pulse (within 30 minutes of prayer time).
-     */
-    val shouldPulse: Boolean
-        get() = !isChecked && !isPrayerPassed && minutesUntilPrayer in 1..30
-
     companion object {
+        /** Widget-only preferences: quote rotation never stores checklist state. */
         const val PREFS_NAME = "prayer_widget_prefs"
-        const val KEY_CHECKED_PRAYER = "checked_prayer_key"
         const val KEY_MAHFUDZOT_INDEX = "mahfudzot_index"
         const val KEY_LAST_PRAYER_KEY = "last_prayer_key"
     }

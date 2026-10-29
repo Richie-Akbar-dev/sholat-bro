@@ -4,36 +4,41 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.sholatapp.calculation.PrayerCalculator
+import com.sholatapp.dnd.DndHelper
+import com.sholatapp.location.PrayerLocationStore
 import com.sholatapp.notification.NotificationHelper
+import com.sholatapp.widget.PrayerWidgetReceiver
 import java.util.Calendar
 
-/**
- * Reschedules prayer alarms after device reboot.
- */
+/** Reschedules enabled prayer alarms after a device reboot using saved location. */
 class BootReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            // Create notification channel on boot
-            val notificationHelper = NotificationHelper(context)
-            notificationHelper.createNotificationChannel()
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
 
-            // Reschedule alarms using saved location preferences
-            val prefs = context.getSharedPreferences("sholat_prefs", Context.MODE_PRIVATE)
-            val lat = prefs.getFloat("last_latitude", 0f).toDouble()
-            val lng = prefs.getFloat("last_longitude", 0f).toDouble()
-            val locationName = prefs.getString("last_location_name", "") ?: ""
+        NotificationHelper(context).createNotificationChannel()
+        // A restart invalidates the temporary 30-minute Focus timer. Restore
+        // only a session this app had created, preserving any user change.
+        DndHelper.restoreDndIfOwned(context)
+        // Widgets remain useful even when prayer notifications are disabled.
+        // This also restores the separate countdown Widget's next refresh.
+        PrayerWidgetReceiver.updateAllWidgets(context)
 
-            if (lat != 0.0 || lng != 0.0) {
-                val scheduler = AlarmScheduler(context)
-                val schedule = PrayerCalculator.calculatePrayerTimes(
-                    calendar = Calendar.getInstance(),
-                    latitude = lat,
-                    longitude = lng,
-                    locationName = locationName
-                )
-                scheduler.schedulePrayerAlarms(schedule)
-            }
+        val prefs = PrayerLocationStore.preferences(context)
+        if (!prefs.getBoolean("alarm_enabled", true)) return
+
+        val location = PrayerLocationStore.loadLocation(context) ?: return
+        runCatching {
+            PrayerCalculator.calculatePrayerTimes(
+                calendar = Calendar.getInstance(),
+                latitude = location.latitude,
+                longitude = location.longitude,
+                locationName = location.address,
+                timeZone = location.timeZone
+            )
+        }.onSuccess { schedule ->
+            AlarmScheduler(context).schedulePrayerAlarms(schedule)
+            PrayerWidgetReceiver.updateAllWidgets(context)
         }
     }
 }

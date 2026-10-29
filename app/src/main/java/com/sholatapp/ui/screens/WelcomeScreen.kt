@@ -1,8 +1,13 @@
 package com.sholatapp.ui.screens
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -15,8 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -25,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sholatapp.ui.theme.DarkColors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Welcome screen shown on first app launch.
@@ -37,6 +43,9 @@ fun WelcomeScreen(
     var name by remember { mutableStateOf("") }
     var isVisible by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
+    val inputBringIntoView = remember { BringIntoViewRequester() }
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         delay(300)
@@ -45,19 +54,19 @@ fun WelcomeScreen(
         focusRequester.requestFocus()
     }
 
-    val config = LocalConfiguration.current
-    val screenHeight = config.screenHeightDp.dp
-
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(DarkColors.Background),
+            .background(DarkColors.Background)
+            .safeDrawingPadding()
+            .imePadding()
+            .verticalScroll(scrollState),
         contentAlignment = Alignment.Center
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 32.dp),
+                .padding(horizontal = 32.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Islamic crescent symbol
@@ -154,7 +163,13 @@ fun WelcomeScreen(
                         onValueChange = { name = it },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .focusRequester(focusRequester),
+                            .focusRequester(focusRequester)
+                            .bringIntoViewRequester(inputBringIntoView)
+                            .onFocusChanged { focusState ->
+                                if (focusState.isFocused) {
+                                    scope.launch { inputBringIntoView.bringIntoView() }
+                                }
+                            },
                         placeholder = {
                             Text(
                                 "Masukkan nama Anda",
@@ -218,7 +233,7 @@ fun WelcomeScreen(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Text(
-                        text = "Anda bisa mengubah nama ini di Pengaturan",
+                        text = "Nama akan digunakan untuk salam di beranda",
                         style = MaterialTheme.typography.labelSmall,
                         color = DarkColors.TextTertiary
                     )

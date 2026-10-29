@@ -1,5 +1,6 @@
 package com.sholatapp.ui.screens
 
+import androidx.compose.animation.animateColor
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -22,6 +23,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -30,6 +32,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.sholatapp.R
 import com.sholatapp.model.PrayerInfo
 import com.sholatapp.ui.theme.DarkColors
 import com.sholatapp.viewmodel.PrayerViewModel
@@ -56,9 +59,7 @@ enum class TimePeriod(val label: String) {
  */
 private fun getTimePeriod(schedule: com.sholatapp.model.PrayerSchedule?): TimePeriod {
     if (schedule == null) return TimePeriod.MALAM
-    val cal = Calendar.getInstance()
-    val currentSeconds = cal.get(Calendar.HOUR_OF_DAY) * 3600 +
-        cal.get(Calendar.MINUTE) * 60 + cal.get(Calendar.SECOND)
+    val currentSeconds = schedule.currentSeconds()
 
     // PAGI: setelah Subuh, sebelum Dzuhur
     // SIANG: setelah Dzuhur, sebelum Ashar
@@ -74,14 +75,13 @@ private fun getTimePeriod(schedule: com.sholatapp.model.PrayerSchedule?): TimePe
 }
 
 /**
- * URL gambar background untuk setiap periode waktu.
- * Diambil dari Pinterest via oEmbed — resolusi penuh (originals).
+ * Background gambar untuk setiap periode waktu. Pagi/siang/senja dimuat oleh
+ * Coil, sementara gambar malam dibundel lokal agar tetap tersedia offline.
  */
 private object SalatBackgrounds {
     // Pagi: gambar masjid pagi — https://pin.it/66Y17Krlc
     // (pin ini sudah berisi 2 gambar yang digabung menjadi 1 komposit)
     val PAGI_MAIN = "https://i.pinimg.com/originals/95/47/8b/95478ba93b40f1b1cd3bf753fb231538.jpg"
-    val PAGI_OVERLAY: String? = null // Tidak perlu overlay kedua, pin sudah komposit
 
     // Siang: 1 gambar — https://pin.it/1i627AH4f
     val SIANG = "https://i.pinimg.com/originals/b6/5e/a0/b65ea0f9aa98c5759b28533a3d7e1b13.jpg"
@@ -89,8 +89,12 @@ private object SalatBackgrounds {
     // Senja: 1 gambar — https://pin.it/7bV5qysVW
     val SENJA = "https://i.pinimg.com/originals/6a/18/4b/6a184b782a26bb1ba5d5ab563a01fb28.jpg"
 
-    // Malam: 1 gambar — https://pin.it/6rS9dbORX
-    val MALAM = "https://i.pinimg.com/originals/44/04/2d/44042d86d7134f565d32e09d3ba6cd15.jpg"
+    // Malam: Çamlıca Mosque dengan bulan purnama — pilihan pengguna.
+    // Bundled locally so the nighttime Salat background works offline. It also
+    // becomes the safe fallback while a remote Pagi/Siang/Senja image cannot
+    // be loaded, so the Salat screen never becomes blank without internet.
+    // Kredit sumber: app/src/main/assets/licenses/Salat-MALAM-ATTRIBUTION.txt
+    val MALAM = R.drawable.salat_malam
 }
 
 /**
@@ -101,24 +105,23 @@ private object SalatPeriodColors {
     val Gold = Color(0xFFD4AF37)
     val GoldLight = Color(0xFFFFD54F)
     val White = Color(0xFFFFFFFF)
-    val GreenDark = Color(0xFF143A2E)
-    val TextOnBg = Color(0xFFFFFFFF)
     val TextMuted = Color(0xFFB0BEC5)
-    val SurfaceOverlay = Color(0xCC0A1A0A) // semi-transparent dark
     val CardBg = Color(0xB3112211) // semi-transparent dark green
     val CardBorder = Color(0x33D4AF37) // subtle gold border
 }
 
 @Composable
 fun SalatScreen(
-    viewModel: PrayerViewModel
+    viewModel: PrayerViewModel,
+    onRefreshLocation: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val schedule = uiState.prayerSchedule
-    val timePeriod = remember(schedule) { getTimePeriod(schedule) }
+    // uiState updates every second, so this also follows the schedule timezone.
+    val timePeriod = getTimePeriod(schedule)
 
     // Background images based on time period
-    val bgImageMain = remember(timePeriod) {
+    val bgImageMain: Any = remember(timePeriod) {
         when (timePeriod) {
             TimePeriod.PAGI -> SalatBackgrounds.PAGI_MAIN
             TimePeriod.SIANG -> SalatBackgrounds.SIANG
@@ -128,9 +131,7 @@ fun SalatScreen(
     }
 
     // Check if we're currently in Subuh time (for animation trigger)
-    val cal = Calendar.getInstance()
-    val currentSeconds = cal.get(Calendar.HOUR_OF_DAY) * 3600 +
-        cal.get(Calendar.MINUTE) * 60 + cal.get(Calendar.SECOND)
+    val currentSeconds = schedule?.currentSeconds() ?: 0
     val isSubuhTime = schedule != null &&
         currentSeconds >= schedule.fajr.totalSeconds &&
         currentSeconds < schedule.sunrise.totalSeconds
@@ -144,6 +145,12 @@ fun SalatScreen(
             AsyncImage(
                 model = bgImageMain,
                 contentDescription = null,
+                // Pagi/Siang/Senja are remote visuals. Use the bundled Salat
+                // malam image during loading and on failure so offline users
+                // always receive a readable, intentional Salat screen.
+                placeholder = painterResource(SalatBackgrounds.MALAM),
+                error = painterResource(SalatBackgrounds.MALAM),
+                fallback = painterResource(SalatBackgrounds.MALAM),
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
             )
@@ -236,10 +243,17 @@ fun SalatScreen(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     // === CLOCK + CHECKLIST ROW ===
+                    val unchecked = schedule.prayerList.filter {
+                        it.nameKey !in uiState.checkedPrayers
+                    }
+                    val dueUnchecked = unchecked.filter { it.totalSeconds <= currentSeconds }
+                    // Keep every checklist item visible instead of clipping the
+                    // list when several prayers are still outstanding.
+                    val checklistHeight = maxOf(200, unchecked.size * 44)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(200.dp),
+                            .height(checklistHeight.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // Left: Prayer checklist
@@ -247,9 +261,6 @@ fun SalatScreen(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            val unchecked = schedule.prayerList.filter {
-                                it.nameKey !in uiState.checkedPrayers
-                            }
                             if (unchecked.isEmpty()) {
                                 Icon(
                                     Icons.Default.CheckCircle,
@@ -264,11 +275,12 @@ fun SalatScreen(
                                     color = SalatPeriodColors.Gold
                                 )
                             } else {
-                                unchecked.forEachIndexed { index, prayer ->
-                                    val isNext = index == 0
+                                unchecked.forEach { prayer ->
+                                    val isActionable = prayer.totalSeconds <= currentSeconds
                                     SalatCheckItem(
                                         prayer = prayer,
-                                        isNext = isNext,
+                                        isNext = dueUnchecked.firstOrNull()?.nameKey == prayer.nameKey,
+                                        isActionable = isActionable,
                                         onCheck = { viewModel.checkPrayer(it) }
                                     )
                                 }
@@ -312,9 +324,10 @@ fun SalatScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable(
-                                        enabled = !isChecked && prayer.nameKey != "sunrise"
+                                        enabled = prayer.nameKey != "sunrise" && (isChecked || isPassed)
                                     ) {
-                                        viewModel.checkPrayer(prayer.nameKey)
+                                        if (isChecked) viewModel.uncheckPrayer(prayer.nameKey)
+                                        else viewModel.checkPrayer(prayer.nameKey)
                                     }
                                     .padding(horizontal = 16.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -349,8 +362,11 @@ fun SalatScreen(
                                 Text(
                                     text = prayer.name,
                                     style = MaterialTheme.typography.bodyLarge,
-                                    color = if (isChecked) SalatPeriodColors.TextMuted
-                                    else SalatPeriodColors.White,
+                                    color = when {
+                                        isChecked -> SalatPeriodColors.TextMuted
+                                        !isPassed && prayer.nameKey != "sunrise" -> SalatPeriodColors.TextMuted
+                                        else -> SalatPeriodColors.White
+                                    },
                                     fontWeight = FontWeight.Medium,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -373,9 +389,58 @@ fun SalatScreen(
                             }
                         }
                     }
+                } else {
+                    SalatLocationUnavailable(
+                        message = uiState.errorMessage,
+                        onRetry = onRefreshLocation
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SalatLocationUnavailable(
+    message: String?,
+    onRetry: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = SalatPeriodColors.CardBg),
+        shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, SalatPeriodColors.CardBorder)
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = Icons.Default.LocationOff,
+                contentDescription = null,
+                tint = SalatPeriodColors.Gold,
+                modifier = Modifier.size(36.dp)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Jadwal salat belum tersedia",
+                style = MaterialTheme.typography.titleMedium,
+                color = SalatPeriodColors.White,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = message ?: "Izinkan lokasi atau perbarui GPS untuk menghitung jadwal wilayah Anda.",
+                style = MaterialTheme.typography.bodySmall,
+                color = SalatPeriodColors.TextMuted,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Button(onClick = onRetry) {
+                Icon(Icons.Default.MyLocation, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Perbarui Lokasi")
             }
         }
     }
@@ -503,11 +568,7 @@ private fun SalatNextPrayerHero(
     schedule: com.sholatapp.model.PrayerSchedule,
     uiState: UiState
 ) {
-    val cal = Calendar.getInstance()
-    val nextPrayer = schedule.getNextPrayer(
-        cal.get(Calendar.HOUR_OF_DAY),
-        cal.get(Calendar.MINUTE)
-    )
+    val nextPrayer = schedule.getNextPrayer()
 
     Card(
         colors = CardDefaults.cardColors(
@@ -562,6 +623,7 @@ private fun SalatNextPrayerHero(
 private fun SalatCheckItem(
     prayer: PrayerInfo,
     isNext: Boolean,
+    isActionable: Boolean,
     onCheck: (String) -> Unit
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "pulse")
@@ -580,7 +642,7 @@ private fun SalatCheckItem(
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(if (isNext) Color(0x33D4AF37) else Color.Transparent)
-            .clickable(enabled = isNext) { onCheck(prayer.nameKey) }
+            .clickable(enabled = isActionable) { onCheck(prayer.nameKey) }
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -618,8 +680,11 @@ private fun SalatCheckItem(
                 text = prayer.name,
                 style = if (isNext) MaterialTheme.typography.titleSmall
                 else MaterialTheme.typography.bodyMedium,
-                color = if (isNext) SalatPeriodColors.Gold
-                else SalatPeriodColors.White,
+                color = when {
+                    isNext -> SalatPeriodColors.Gold
+                    isActionable -> SalatPeriodColors.White
+                    else -> SalatPeriodColors.TextMuted
+                },
                 fontWeight = if (isNext) FontWeight.Bold else FontWeight.Normal
             )
             Text(
@@ -639,9 +704,8 @@ private fun SalatAnalogClock(
     uiState: UiState
 ) {
     val schedule = uiState.prayerSchedule ?: return
-    val cal = Calendar.getInstance()
-    val nextPrayer = schedule.prayerList
-        .firstOrNull { it.nameKey !in uiState.checkedPrayers }
+    val cal = schedule.currentCalendar()
+    val nextPrayer = schedule.getNextPrayer()
 
     Box(
         modifier = modifier.fillMaxHeight(),

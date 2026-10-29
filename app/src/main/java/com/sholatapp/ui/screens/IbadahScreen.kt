@@ -1,6 +1,7 @@
 package com.sholatapp.ui.screens
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,18 +23,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.sholatapp.model.MutabaahCategory
 import com.sholatapp.ui.theme.DarkColors
 import com.sholatapp.viewmodel.MutabaahViewModel
 
 enum class IbadahTab(val label: String, val icon: ImageVector) {
     MUTABAAH("Mutaba\u2019ah", Icons.Default.List),
-    DZIKIR("Dzikir", Icons.Default.PanTool),
-    STATS("Statistik", Icons.Default.BarChart2)
+    STATS("Statistik", Icons.Default.BarChart)
 }
 
 @Composable
-fun IbadahScreen() {
+fun IbadahScreen(onBack: (() -> Unit)? = null) {
     var selectedTab by remember { mutableStateOf(IbadahTab.MUTABAAH) }
 
     Column(
@@ -42,24 +41,37 @@ fun IbadahScreen() {
             .background(DarkColors.Background)
     ) {
         // Header
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(DarkColors.PrimaryDark)
-                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Ibadah Harian",
-                style = MaterialTheme.typography.headlineSmall,
-                color = DarkColors.Gold,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Pantau dan tingkatkan kualitas ibadah harianmu",
-                style = MaterialTheme.typography.bodySmall,
-                color = DarkColors.TextSecondary
-            )
+            if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.Default.ArrowBack,
+                        contentDescription = "Kembali",
+                        tint = DarkColors.Gold
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+            }
+            Column {
+                Text(
+                    text = "Ibadah Harian",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = DarkColors.Gold,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Pantau dan tingkatkan kualitas ibadah harianmu",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DarkColors.TextSecondary
+                )
+            }
         }
 
         // Sub-tabs
@@ -101,7 +113,6 @@ fun IbadahScreen() {
         ) {
             when (selectedTab) {
                 IbadahTab.MUTABAAH -> MutabaahContent()
-                IbadahTab.DZIKIR -> DzikirScreen()
                 IbadahTab.STATS -> StatsScreen()
             }
         }
@@ -113,6 +124,7 @@ fun IbadahScreen() {
 private fun MutabaahContent() {
     val viewModel: MutabaahViewModel = viewModel()
     val uiState by viewModel.uiState.collectAsState()
+    LaunchedEffect(Unit) { viewModel.refresh() }
     val grouped = uiState.allItems.groupBy { it.category }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -148,6 +160,7 @@ private fun MutabaahContent() {
                         title = item.title,
                         isSunnah = item.isSunnah,
                         isCompleted = isDone,
+                        isSynchronized = item.id in uiState.synchronizedItemIds,
                         onClick = { viewModel.toggleItem(item.id) }
                     )
                 }
@@ -195,6 +208,7 @@ private fun MutabaahItemRow(
     title: String,
     isSunnah: Boolean,
     isCompleted: Boolean,
+    isSynchronized: Boolean,
     onClick: () -> Unit
 ) {
     val bgColor by animateColorAsState(
@@ -207,7 +221,7 @@ private fun MutabaahItemRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(bgColor)
-            .clickable { onClick() }
+            .clickable(enabled = !isSynchronized) { onClick() }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -245,6 +259,13 @@ private fun MutabaahItemRow(
                 color = if (isCompleted) DarkColors.PrimaryLight else DarkColors.TextPrimary,
                 fontWeight = if (isCompleted) FontWeight.Medium else FontWeight.Normal
             )
+            if (isSynchronized) {
+                Text(
+                    text = "Tersinkron otomatis",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DarkColors.TextTertiary
+                )
+            }
         }
 
         if (isSunnah) {

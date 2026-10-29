@@ -16,11 +16,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sholatapp.data.WorshipActivityStore
 import com.sholatapp.ui.theme.DarkColors
 import java.text.SimpleDateFormat
 import java.util.*
@@ -34,7 +36,7 @@ fun StatsScreen() {
     // Calculate summary
     val allItems = com.sholatapp.data.MutabaahData.getAllItems()
     val totalRequired = allItems.size
-    val totalDays = heatmapData.count { it.second }
+    val totalDays = heatmapData.count { it.second > 0 }
     val completedDays = heatmapData.count { it.second >= totalRequired }
 
     Column(
@@ -193,7 +195,7 @@ private fun HeatmapCanvas(
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height((7 * (cellSize + cellGap)).value.dp())
+            .height(7 * (cellSize + cellGap))
     ) {
         val cellPx = cellSize.toPx()
         val gapPx = cellGap.toPx()
@@ -265,14 +267,16 @@ private fun HeatmapLegend() {
 }
 
 private fun loadHeatmapData(context: Context): List<Pair<String, Int>> {
-    val prefs = context.getSharedPreferences("mutabaah_prefs", 0)
     val result = mutableListOf<Pair<String, Int>>()
-    val sdf = SimpleDateFormat("yyyyMMdd", Locale.getDefault())
-    for (i in 0 until 91) {
-        val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, -i) }
-        val key = sdf.format(cal.time)
-        val count = prefs.getStringSet("${key}_completed", emptySet())?.size ?: 0
-        if (count > 0) result.add(key to count)
+    val timeZone = com.sholatapp.location.PrayerLocationStore.loadLocation(context)?.timeZone
+        ?: TimeZone.getDefault()
+    val formatter = SimpleDateFormat("yyyyMMdd", Locale.US).apply { this.timeZone = timeZone }
+    val knownIds = com.sholatapp.data.MutabaahData.getAllItems().mapTo(mutableSetOf()) { it.id }
+    for (index in 0 until 91) {
+        val calendar = Calendar.getInstance(timeZone).apply { add(Calendar.DAY_OF_MONTH, -index) }
+        val dateKey = formatter.format(calendar.time)
+        val count = WorshipActivityStore.completedIds(context, dateKey).count { it in knownIds }
+        if (count > 0) result.add(dateKey to count)
     }
     return result.reversed()
 }

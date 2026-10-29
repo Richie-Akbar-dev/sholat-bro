@@ -3,12 +3,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import com.sholatapp.R
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * Handles playing bundled and custom azan audio.
@@ -95,6 +90,17 @@ class AzanPlayer(private val context: Context) {
     fun hasSelectedAzan(): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.contains(KEY_SELECTED_AZAN) || prefs.getBoolean(KEY_AZAN_READY, false)
+    }
+
+    /**
+     * Marks the first-run picker as completed while retaining the default azan.
+     * This lets a user skip choosing a voice without returning to onboarding.
+     */
+    fun markAzanPickerCompleted() {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_AZAN_READY, true)
+            .apply()
     }
 
     /**

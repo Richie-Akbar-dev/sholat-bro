@@ -1,9 +1,11 @@
 package com.sholatapp.ui.screens
 
+import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -44,37 +46,50 @@ private object PuasaColors {
 
 @Composable
 fun PuasaScreen(
-    viewModel: PrayerViewModel
+    viewModel: PrayerViewModel,
+    onRefreshLocation: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val schedule = uiState.prayerSchedule
-    val cal = Calendar.getInstance()
-    val todayStr = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
+    // A fasting day follows the selected prayer-location timezone, even when
+    // the phone itself is set to a different timezone.
+    val puasaTimeZone = schedule?.timeZone ?: TimeZone.getTimeZone(uiState.timeZoneId)
+    val cal = Calendar.getInstance(puasaTimeZone)
+    val todayStr = SimpleDateFormat("yyyyMMdd", Locale.US).apply {
+        timeZone = puasaTimeZone
+    }.format(cal.time)
+    val todayLabel = SimpleDateFormat("dd MMMM yyyy", Locale("id", "ID")).apply {
+        timeZone = puasaTimeZone
+    }.format(cal.time)
 
     // Puasa prefs
     val puasaPrefs = remember { 
         viewModel.getApplication<Application>()
             .getSharedPreferences("puasa_prefs", android.content.Context.MODE_PRIVATE)
     }
-    val isFastingToday = remember(todayStr) {
-        puasaPrefs.getStringSet("fasted_dates", emptySet())?.contains(todayStr) == true
+    var allFastedDates by remember {
+        mutableStateOf(
+            puasaPrefs.getStringSet("fasted_dates", emptySet())?.toSet() ?: emptySet()
+        )
     }
+    val isFastingToday = todayStr in allFastedDates
 
-    // Current viewing month
-    var viewYear by remember { mutableIntStateOf(cal.get(Calendar.YEAR)) }
-    var viewMonth by remember { mutableIntStateOf(cal.get(Calendar.MONTH)) }
+    // Current viewing month. Reset only when the prayer-location date/zone
+    // changes, so navigation remains stable while the clock ticks.
+    var viewYear by remember(puasaTimeZone.id, todayStr) { mutableIntStateOf(cal.get(Calendar.YEAR)) }
+    var viewMonth by remember(puasaTimeZone.id, todayStr) { mutableIntStateOf(cal.get(Calendar.MONTH)) }
 
-    // Get fasted dates for viewing month
-    val fastedDates = remember(viewYear, viewMonth) {
-        val allDates = puasaPrefs.getStringSet("fasted_dates", emptySet()) ?: emptySet()
-        val calMonth = Calendar.getInstance().apply { set(viewYear, viewMonth, 1) }
+    // Get fasted day numbers for the month currently being shown, using the
+    // same timezone that defines the persisted yyyyMMdd fasting-day keys.
+    val fastedDates = remember(allFastedDates, viewYear, viewMonth, puasaTimeZone.id) {
+        val calMonth = Calendar.getInstance(puasaTimeZone).apply { set(viewYear, viewMonth, 1) }
         val maxDay = calMonth.getActualMaximum(Calendar.DAY_OF_MONTH)
-        val monthDates = mutableSetOf<String>()
-        for (d in 1..maxDay) {
-            val dateStr = String.format("%04d%02d%02d", viewYear, viewMonth + 1, d)
-            if (dateStr in allDates) monthDates.add(d)
+        buildSet {
+            for (day in 1..maxDay) {
+                val dateKey = String.format(Locale.US, "%04d%02d%02d", viewYear, viewMonth + 1, day)
+                if (dateKey in allFastedDates) add(day)
+            }
         }
-        monthDates
     }
 
     // Count fasted days this month
@@ -107,15 +122,13 @@ fun PuasaScreen(
             val currentSeconds = cal.get(Calendar.HOUR_OF_DAY) * 3600 +
                 cal.get(Calendar.MINUTE) * 60 + cal.get(Calendar.SECOND)
 
-            val isRamadhanTime = currentSeconds < schedule.fajr.totalSeconds ||
-                currentSeconds >= schedule.maghrib.totalSeconds
-
-            // Imsak card
+            // Imsak is intentionally separate from Subuh: the agreed rule is
+            // ten minutes before the calculated Subuh time.
             PuasaCountdownCard(
-                label = "Imsak (Subuh)",
-                prayerInfo = schedule.fajr,
+                label = "Imsak (10 menit sebelum Subuh)",
+                prayerInfo = schedule.imsak,
                 currentSeconds = currentSeconds,
-                isBefore = currentSeconds < schedule.fajr.totalSeconds,
+                isBefore = currentSeconds < schedule.imsak.totalSeconds,
                 icon = Icons.Default.Brightness5
             )
 
@@ -146,13 +159,14 @@ fun PuasaScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            val dates = puasaPrefs.getStringSet("fasted_dates", emptySet())?.toMutableSet() ?: mutableSetOf()
+                            val dates = allFastedDates.toMutableSet()
                             if (isFastingToday) {
                                 dates.remove(todayStr)
                             } else {
                                 dates.add(todayStr)
                             }
                             puasaPrefs.edit().putStringSet("fasted_dates", dates).apply()
+                            allFastedDates = dates
                         }
                         .padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -172,7 +186,7 @@ fun PuasaScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            SimpleDateFormat("dd MMMM yyyy", Locale("id", "ID")).format(Date()),
+                            todayLabel,
                             style = MaterialTheme.typography.bodySmall,
                             color = PuasaColors.TextMuted
                         )
@@ -180,7 +194,7 @@ fun PuasaScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(20))
+            Spacer(modifier = Modifier.height(20.dp))
 
             // === MONTHLY CALENDAR ===
             Row(
@@ -230,15 +244,15 @@ fun PuasaScreen(
 
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Calendar grid
-            val calMonth = Calendar.getInstance().apply { set(viewYear, viewMonth, 1) }
+            // Calendar grid in the prayer-location timezone.
+            val calMonth = Calendar.getInstance(puasaTimeZone).apply { set(viewYear, viewMonth, 1) }
             val maxDay = calMonth.getActualMaximum(Calendar.DAY_OF_MONTH)
             val firstDayOfWeek = (calMonth.get(Calendar.DAY_OF_WEEK) + 5) % 7 // Mon=0
             val todayDay = if (viewYear == cal.get(Calendar.YEAR) && viewMonth == cal.get(Calendar.MONTH))
                 cal.get(Calendar.DAY_OF_MONTH) else -1
 
             var rows = 0
-            for (startIdx in 0 until maxDay step 7) {
+            for (startIdx in 0 until (firstDayOfWeek + maxDay) step 7) {
                 if (rows > 0) Spacer(modifier = Modifier.height(2.dp))
                 Row(modifier = Modifier.fillMaxWidth()) {
                     for (col in 0..6) {
@@ -351,15 +365,66 @@ fun PuasaScreen(
                 trackColor = PuasaColors.Surface
             )
         } else {
-            Box(
-                modifier = Modifier.fillMaxWidth().height(200.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = PuasaColors.Gold)
+            if (uiState.isLoading) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(200.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = PuasaColors.Gold)
+                }
+            } else {
+                PuasaLocationUnavailable(
+                    message = uiState.errorMessage,
+                    onRetry = onRefreshLocation
+                )
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun PuasaLocationUnavailable(
+    message: String?,
+    onRetry: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = PuasaColors.CardBg),
+        shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, PuasaColors.CardBorder)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = Icons.Default.LocationOff,
+                contentDescription = null,
+                tint = PuasaColors.Gold,
+                modifier = Modifier.size(36.dp)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Data Puasa belum tersedia",
+                style = MaterialTheme.typography.titleMedium,
+                color = PuasaColors.White,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = message ?: "Izinkan lokasi atau perbarui GPS agar waktu Subuh dan Maghrib dapat dihitung.",
+                style = MaterialTheme.typography.bodySmall,
+                color = PuasaColors.TextMuted,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Button(onClick = onRetry) {
+                Icon(Icons.Default.MyLocation, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Perbarui Lokasi")
+            }
+        }
     }
 }
 
