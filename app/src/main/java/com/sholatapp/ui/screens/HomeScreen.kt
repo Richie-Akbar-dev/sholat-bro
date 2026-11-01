@@ -65,6 +65,42 @@ fun HomeScreen(
     onMushafClick: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    HomeScreenContent(
+        uiState = uiState,
+        onRefreshLocation = onRefreshLocation,
+        userName = userName,
+        onKiblatClick = onKiblatClick,
+        onKalenderClick = onKalenderClick,
+        onMutabaahClick = onMutabaahClick,
+        onNotificationClick = onNotificationClick,
+        onSettingsClick = onSettingsClick,
+        onSalatClick = onSalatClick,
+        onMushafClick = onMushafClick,
+        onCheckPrayer = viewModel::checkPrayer,
+        onUncheckPrayer = viewModel::uncheckPrayer
+    )
+}
+
+/**
+ * Stateless Beranda presentation. Keeping device data and callbacks at this
+ * boundary makes the real screen and debug-only Android Studio previews render
+ * the identical UI without starting GPS, alarms, or a ViewModel.
+ */
+@Composable
+internal fun HomeScreenContent(
+    uiState: UiState,
+    onRefreshLocation: () -> Unit,
+    userName: String,
+    onKiblatClick: () -> Unit,
+    onKalenderClick: () -> Unit,
+    onMutabaahClick: () -> Unit,
+    onNotificationClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+    onSalatClick: () -> Unit,
+    onMushafClick: () -> Unit,
+    onCheckPrayer: (String) -> Unit,
+    onUncheckPrayer: (String) -> Unit
+) {
     val mahfudzot = remember { MahfudzotData.getTodayMahfudzot() }
     val schedule = uiState.prayerSchedule
     val scrollState = rememberScrollState()
@@ -130,8 +166,8 @@ fun HomeScreen(
                     PrayerTrackingSection(
                         schedule = schedule,
                         checkedPrayers = uiState.checkedPrayers,
-                        onCheckPrayer = { viewModel.checkPrayer(it) },
-                        onUncheckPrayer = { viewModel.uncheckPrayer(it) }
+                        onCheckPrayer = onCheckPrayer,
+                        onUncheckPrayer = onUncheckPrayer
                     )
                 }
 
