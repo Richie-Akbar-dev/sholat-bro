@@ -455,9 +455,16 @@ private fun SalatLocationUnavailable(
  */
 @Composable
 private fun SubuhAnimationCard(schedule: com.sholatapp.model.PrayerSchedule) {
-    // Animate offset from left (0f) to right (1f)
+    // Start from the left only after this composable has entered composition.
+    // This preserves the full Subuh transition each time the card becomes visible.
+    var animationStarted by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        animationStarted = true
+    }
+
+    // Animate offset from left (0f) to right (1f).
     val transition = updateTransition(
-        targetState = true, // selalu true karena komponen hanya muncul saat Subuh
+        targetState = animationStarted,
         label = "subuhSlide"
     )
 
@@ -466,22 +473,28 @@ private fun SubuhAnimationCard(schedule: com.sholatapp.model.PrayerSchedule) {
             tween(durationMillis = 2000, easing = EaseInOutCubic)
         },
         label = "slideOffset"
-    ) { 1f } // 0 = kiri, 1 = kanan
+    ) { state ->
+        if (state) 1f else 0f
+    }
 
-    // Animate colors: White → Gold (text), White → Green (accent)
+    // Animate colors: White → Gold (text), White → Green (accent).
     val textTargetColor by transition.animateColor(
         transitionSpec = {
             tween(durationMillis = 2000, delayMillis = 800)
         },
         label = "textColor"
-    ) { SalatPeriodColors.Gold }
+    ) { state ->
+        if (state) SalatPeriodColors.Gold else SalatPeriodColors.White
+    }
 
     val accentTargetColor by transition.animateColor(
         transitionSpec = {
             tween(durationMillis = 2000, delayMillis = 800)
         },
         label = "accentColor"
-    ) { SalatPeriodColors.Green }
+    ) { state ->
+        if (state) SalatPeriodColors.Green else SalatPeriodColors.White
+    }
 
     val startTextColor = SalatPeriodColors.White
     val startAccentColor = SalatPeriodColors.White
