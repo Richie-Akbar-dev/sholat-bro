@@ -62,7 +62,7 @@ fun SettingsScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Konfigurasi aplikasi SholatApp",
+                text = "Konfigurasi aplikasi Mubin",
                 style = MaterialTheme.typography.bodyMedium,
                 color = DarkColors.TextSecondary
             )

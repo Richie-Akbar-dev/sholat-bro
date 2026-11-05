@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,14 +64,25 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedTab = tabForIntent(intent)
-        requestPermissions()
-        checkExactAlarmPermission()
 
         val isFirstRun = appPrefs.getBoolean("is_first_run", true)
         val hasChosenAzan = azanPlayer.hasSelectedAzan()
         setContent {
             SholatAppTheme {
-                when {
+                var showMubinWelcome by rememberSaveable { mutableStateOf(true) }
+
+                if (showMubinWelcome) {
+                    MubinLaunchScreen(
+                        onFinished = {
+                            showMubinWelcome = false
+                            // Keep the opening screen visually calm; request
+                            // system permissions only after it has completed.
+                            requestPermissions()
+                            checkExactAlarmPermission()
+                        }
+                    )
+                } else {
+                    when {
                     // Step 1: First run — Welcome screen (enter name)
                     isFirstRun -> {
                         WelcomeScreen(
@@ -251,6 +263,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                }
                 }
             }
         }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">SholatApp</string>
+    <string name="app_name">Mubin</string>
     <string name="fajr">Subuh</string>
     <string name="sunrise">Syuruq</string>
     <string name="dhuhr">Dzuhur</string>

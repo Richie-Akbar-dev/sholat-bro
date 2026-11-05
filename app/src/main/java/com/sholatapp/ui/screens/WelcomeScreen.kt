@@ -99,7 +99,7 @@ fun WelcomeScreen(
                 )
             ) {
                 Text(
-                    text = "SholatApp",
+                    text = "Mubin",
                     style = MaterialTheme.typography.headlineMedium,
                     color = DarkColors.Gold,
                     fontWeight = FontWeight.Bold,
