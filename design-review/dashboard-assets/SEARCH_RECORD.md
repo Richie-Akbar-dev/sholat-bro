@@ -16,10 +16,10 @@ Kandidat yang ber-watermark, berlisensi stok yang tidak jelas, atau belum disetu
 
 ## Pencarian: latar Beranda Mubin
 
-**Tanggal:** 6 Oktober 2026  
-**Area UI:** kartu “Sholat Berikutnya”, tepat di atas tabel “Jadwal Sholat Hari Ini”  
-**Kebutuhan awal:** `minimalist mosque silhouette line art`  
-**Arah akhir yang disetujui:** foto masjid asli, dipakai sebagai latar dekoratif dengan opacity `20%`.
+- **Tanggal:** 6 Oktober 2026
+- **Area UI:** kartu “Sholat Berikutnya”, tepat di atas tabel “Jadwal Sholat Hari Ini”
+- **Kebutuhan awal:** `minimalist mosque silhouette line art`
+- **Arah akhir yang disetujui:** foto masjid asli, dipakai sebagai latar dekoratif dengan opacity `20%`.
 
 ### Kandidat yang ditinjau
 
