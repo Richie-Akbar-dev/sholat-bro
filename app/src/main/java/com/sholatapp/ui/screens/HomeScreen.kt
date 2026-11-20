@@ -1,5 +1,6 @@
 package com.sholatapp.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,11 +18,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sholatapp.R
 import com.sholatapp.data.MahfudzotData
 import com.sholatapp.model.PrayerInfo
 import com.sholatapp.ui.theme.DarkColors
@@ -50,6 +54,9 @@ private object HomeLightColors {
     val PassedText = Color(0xFF9CA3AF)
     val CheckGreen = Color(0xFF22C55E)
 }
+
+/** The dashboard photograph is intentionally a quiet decorative layer. */
+private const val HERO_MOSQUE_IMAGE_ALPHA = 0.20f
 
 @Composable
 fun HomeScreen(
@@ -388,71 +395,82 @@ private fun NextPrayerHeroCard(
         shape = RoundedCornerShape(20.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // "Sholat berikutnya" label
-            Text(
-                text = "Sholat Berikutnya",
-                style = MaterialTheme.typography.labelLarge,
-                color = HomeLightColors.TextOnHero.copy(alpha = 0.8f),
-                letterSpacing = 1.sp
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // Decorative photo only: its low opacity preserves countdown contrast.
+            Image(
+                painter = painterResource(R.drawable.mubin_dashboard_mosque),
+                contentDescription = null,
+                modifier = Modifier.matchParentSize(),
+                contentScale = ContentScale.Crop,
+                alpha = HERO_MOSQUE_IMAGE_ALPHA
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // Next prayer name
-            Text(
-                text = nextPrayer?.name ?: "--",
-                style = MaterialTheme.typography.headlineLarge,
-                color = HomeLightColors.TextOnHero,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // Prayer time
-            Text(
-                text = nextPrayer?.timeString ?: "--:--",
-                style = MaterialTheme.typography.titleMedium,
-                color = HomeLightColors.Gold,
-                fontWeight = FontWeight.SemiBold
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Countdown
-            Row(
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                CountdownUnit(value = countdown / 3600)
+                // "Sholat berikutnya" label
                 Text(
-                    text = ":",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = HomeLightColors.TextOnHero.copy(alpha = 0.6f),
+                    text = "Sholat Berikutnya",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = HomeLightColors.TextOnHero.copy(alpha = 0.8f),
+                    letterSpacing = 1.sp
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                // Next prayer name
+                Text(
+                    text = nextPrayer?.name ?: "--",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = HomeLightColors.TextOnHero,
                     fontWeight = FontWeight.Bold
                 )
-                CountdownUnit(value = (countdown % 3600) / 60)
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                // Prayer time
                 Text(
-                    text = ":",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = HomeLightColors.TextOnHero.copy(alpha = 0.6f),
-                    fontWeight = FontWeight.Bold
+                    text = nextPrayer?.timeString ?: "--:--",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = HomeLightColors.Gold,
+                    fontWeight = FontWeight.SemiBold
                 )
-                CountdownUnit(value = countdown % 60)
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Countdown
+                Row(
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CountdownUnit(value = countdown / 3600)
+                    Text(
+                        text = ":",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = HomeLightColors.TextOnHero.copy(alpha = 0.6f),
+                        fontWeight = FontWeight.Bold
+                    )
+                    CountdownUnit(value = (countdown % 3600) / 60)
+                    Text(
+                        text = ":",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = HomeLightColors.TextOnHero.copy(alpha = 0.6f),
+                        fontWeight = FontWeight.Bold
+                    )
+                    CountdownUnit(value = countdown % 60)
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = "menuju adzan",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HomeLightColors.TextOnHero.copy(alpha = 0.6f)
+                )
             }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = "menuju adzan",
-                style = MaterialTheme.typography.labelSmall,
-                color = HomeLightColors.TextOnHero.copy(alpha = 0.6f)
-            )
         }
     }
 
