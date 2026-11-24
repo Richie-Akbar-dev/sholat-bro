@@ -10,7 +10,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -29,18 +31,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.sholatapp.azan.AzanPlayer
-import com.sholatapp.ui.theme.DarkColors
+import com.sholatapp.ui.theme.MubinColors
 import com.sholatapp.ui.theme.SholatAppTheme
 import com.sholatapp.ui.screens.*
 import com.sholatapp.widget.PrayerWidgetReceiver
 import com.sholatapp.viewmodel.PrayerViewModel
+import kotlinx.coroutines.delay
 
 enum class AppTab(val label: String, val icon: ImageVector) {
     BERANDA("Beranda", Icons.Default.Home),
     SALAT("Salat", Icons.Default.AccessTime),
-    TASBIH("Dzikir", Icons.Default.TouchApp),
+    ZIKIR_DOA("Zikir & Doa", Icons.Default.MenuBook),
     PUASA("Puasa", Icons.Default.Brightness3),
-    PROFIL("Profil", Icons.Default.Person)
+    PENGATURAN("Pengaturan", Icons.Default.Settings)
 }
 
 class MainActivity : ComponentActivity() {
@@ -70,19 +73,28 @@ class MainActivity : ComponentActivity() {
         setContent {
             SholatAppTheme {
                 var showMubinWelcome by rememberSaveable { mutableStateOf(true) }
+                var postLaunchActionsRequested by rememberSaveable { mutableStateOf(false) }
 
-                if (showMubinWelcome) {
-                    MubinLaunchScreen(
-                        onFinished = {
-                            showMubinWelcome = false
-                            // Keep the opening screen visually calm; request
-                            // system permissions only after it has completed.
-                            requestPermissions()
-                            checkExactAlarmPermission()
-                        }
-                    )
-                } else {
-                    when {
+                // The system prompts wait until the splash has faded away so a
+                // permission dialog never cuts through the opening transition.
+                LaunchedEffect(showMubinWelcome) {
+                    if (!showMubinWelcome && !postLaunchActionsRequested) {
+                        delay(MUBIN_SPLASH_EXIT_DURATION_MS)
+                        requestPermissions()
+                        checkExactAlarmPermission()
+                        postLaunchActionsRequested = true
+                    }
+                }
+
+                Crossfade(
+                    targetState = showMubinWelcome,
+                    animationSpec = tween(durationMillis = MUBIN_SPLASH_EXIT_DURATION_MS.toInt()),
+                    label = "mubinLaunchCrossfade"
+                ) { displayingWelcome ->
+                    if (displayingWelcome) {
+                        MubinLaunchScreen(onFinished = { showMubinWelcome = false })
+                    } else {
+                        when {
                     // Step 1: First run — Welcome screen (enter name)
                     isFirstRun -> {
                         WelcomeScreen(
@@ -113,15 +125,14 @@ class MainActivity : ComponentActivity() {
                             requestedTab?.let { selectedTab = it }
                         }
                         var showKiblat by remember { mutableStateOf(false) }
-                        var showKalender by remember { mutableStateOf(false) }
                         var showMushaf by remember { mutableStateOf(false) }
                         var showQuran by remember { mutableStateOf(false) }
                         var showDoa by remember { mutableStateOf(false) }
                         var showMutabaah by remember { mutableStateOf(false) }
                         var showNotificationHistory by remember { mutableStateOf(false) }
                         var showAzanPicker by remember { mutableStateOf(false) }
-                        val hasOpenOverlay = showKiblat || showKalender || showMushaf || showQuran ||
-                            showDoa || showMutabaah || showNotificationHistory || showAzanPicker
+                        val hasOpenOverlay = showKiblat || showMushaf || showQuran || showDoa ||
+                            showMutabaah || showNotificationHistory || showAzanPicker
 
                         BackHandler(enabled = hasOpenOverlay) {
                             when {
@@ -131,7 +142,6 @@ class MainActivity : ComponentActivity() {
                                 showQuran -> showQuran = false
                                 showMushaf -> showMushaf = false
                                 showMutabaah -> showMutabaah = false
-                                showKalender -> showKalender = false
                                 showKiblat -> showKiblat = false
                             }
                         }
@@ -142,7 +152,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         Scaffold(
-                            containerColor = DarkColors.Background,
+                            containerColor = MubinColors.WarmOffWhite,
                             bottomBar = {
                                 if (!hasOpenOverlay) {
                                     BottomNavBar(
@@ -159,10 +169,10 @@ class MainActivity : ComponentActivity() {
                                         onRefreshLocation = ::refreshLocationWithPermission,
                                         userName = userName,
                                         onKiblatClick = { showKiblat = true },
-                                        onKalenderClick = { showKalender = true },
+                                        onDzikirClick = { selectedTab = AppTab.ZIKIR_DOA },
                                         onMutabaahClick = { showMutabaah = true },
                                         onNotificationClick = { showNotificationHistory = true },
-                                        onSettingsClick = { selectedTab = AppTab.PROFIL },
+                                        onSettingsClick = { selectedTab = AppTab.PENGATURAN },
                                         onSalatClick = { selectedTab = AppTab.SALAT },
                                         onMushafClick = { showMushaf = true }
                                     )
@@ -170,7 +180,7 @@ class MainActivity : ComponentActivity() {
                                         viewModel = viewModel,
                                         onRefreshLocation = ::refreshLocationWithPermission
                                     )
-                                    AppTab.TASBIH -> DzikirScreen(
+                                    AppTab.ZIKIR_DOA -> DzikirScreen(
                                         prayerSchedule = uiState.prayerSchedule,
                                         onQuranClick = { showQuran = true },
                                         onDoaClick = { showDoa = true }
@@ -179,7 +189,7 @@ class MainActivity : ComponentActivity() {
                                         viewModel = viewModel,
                                         onRefreshLocation = ::refreshLocationWithPermission
                                     )
-                                    AppTab.PROFIL -> SettingsScreen(
+                                    AppTab.PENGATURAN -> SettingsScreen(
                                         uiState = uiState,
                                         onToggleAlarm = { viewModel.toggleAlarm(it) },
                                         onTogglePrepAlarm = { viewModel.togglePrepAlarm(it) },
@@ -213,11 +223,6 @@ class MainActivity : ComponentActivity() {
                                         onRefreshLocation = ::refreshLocationWithPermission,
                                         onBack = { showKiblat = false }
                                     )
-                                }
-
-                                // Kalender overlay
-                                if (showKalender) {
-                                    KalenderScreen(onBack = { showKalender = false })
                                 }
 
                                 // Mutabaah overlay, opened from Beranda.
@@ -263,6 +268,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                }
                 }
                 }
             }
@@ -340,7 +346,7 @@ class MainActivity : ComponentActivity() {
 private fun BottomNavBar(selectedTab: AppTab, onTabSelected: (AppTab) -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = Color(0xFFFFFFFF),
+        color = MubinColors.SurfaceCard,
         shadowElevation = 8.dp
     ) {
         Row(
@@ -353,11 +359,11 @@ private fun BottomNavBar(selectedTab: AppTab, onTabSelected: (AppTab) -> Unit) {
             AppTab.entries.forEach { tab ->
                 val isSelected = tab == selectedTab
                 val tint by animateColorAsState(
-                    targetValue = if (isSelected) Color(0xFF1B4D3E) else Color(0xFF9CA3AF),
+                    targetValue = if (isSelected) MubinColors.DeepForest else MubinColors.TextSecondary,
                     label = "tabTint"
                 )
                 val bgColor by animateColorAsState(
-                    targetValue = if (isSelected) Color(0xFFE8F5E9) else Color.Transparent,
+                    targetValue = if (isSelected) MubinColors.SoftGold.copy(alpha = 0.16f) else Color.Transparent,
                     label = "tabBg"
                 )
                 Column(

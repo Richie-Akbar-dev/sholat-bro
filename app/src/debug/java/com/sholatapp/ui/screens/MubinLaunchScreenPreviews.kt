@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.sholatapp.ui.theme.SholatAppTheme
 
-/** Android Studio-only review surface for the temporary Arabic mim wordmark. */
+/** Android Studio-only review surface for the supplied leaf-and-wordmark splash. */
 @Preview(
     name = "Mubin · layar pembuka",
     showBackground = true,
