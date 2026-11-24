@@ -39,7 +39,7 @@ Dokumen ini menerjemahkan arahan pemilik proyek menjadi aturan implementasi yang
    - `mubin_ornament_pattern.png`
    - `mubin_ornament_leaf.png`
 
-   Keduanya belum otomatis dipakai. Jika dipasang, gunakan hanya sesuai batasan hero di atas; jangan mengubah berkas asli untuk varian warna atau crop.
+   Keduanya dipakai sebagai render-only asset: pola pada hero Beranda/Salat dengan opacity 4%, dan daun bertint `SoftGold` pada splash. Jangan mengubah berkas asli untuk varian warna atau crop.
 
 ---
 
@@ -76,7 +76,7 @@ Hero tidak boleh mengubah area baca menjadi padat atau menghambat aksi utama pen
 
 ### Konten
 
-- Canvas utama: `#F4F1EA`, polos.
+- Canvas utama: `#F4F1EA`, polos. Halaman Salat adalah pengecualian terarah: kanvasnya Deep Forest penuh agar jam analog dan strip tanggal menjadi fokus; pola tetap dibatasi pada hero/header saja.
 - Gunakan susunan kartu vertikal dengan jarak antar-kartu `12dp–16dp`.
 - Kartu putih memiliki radius `16dp–20dp`, elevasi/bayangan halus, dan padding yang lega.
 - Informasi penting harus dapat dipindai cepat: label, nilai utama, informasi pendukung, lalu aksi.
@@ -90,12 +90,13 @@ Navigasi bawah utama terdiri dari lima tujuan yang simetris:
 1. **Beranda**
 2. **Salat**
 3. **Zikir & Doa**
-4. **Mutaba'ah**
+4. **Puasa**
 5. **Pengaturan**
 
 Aturan pengelompokan:
 
 - **Kumpulan Doa** berada di dalam **Zikir & Doa**, bukan sebagai tab utama terpisah.
+- **Mutaba'ah** dibuka dari pintasan Beranda atau sub-halaman terkait; ia bukan tab bawah utama.
 - Analitik tilawah berada di **Statistik/Mutaba'ah**, bukan sebagai tujuan utama terpisah.
 - Fitur tambahan harus ditempatkan di bawah salah satu lima tujuan tersebut sebelum menambah navigasi primer baru.
 
@@ -125,7 +126,7 @@ Detail atau informasi tambahan menggunakan bottom sheet dengan:
 
 Sebelum menganggap sebuah halaman/komponen selesai, periksa:
 
-- [ ] Canvas polos memakai `#F4F1EA`; tidak ada pola di canvas atau kartu.
+- [ ] Canvas polos memakai `#F4F1EA`; tidak ada pola di canvas atau kartu. Halaman Salat boleh memakai Deep Forest penuh, tetapi tetap tanpa pola di luar hero/header.
 - [ ] Hero memakai `#0F291E` dengan pola dekoratif maksimal 5% jika digunakan.
 - [ ] Aksen emas tetap hemat dan memiliki kontras memadai.
 - [ ] Kartu putih memakai radius `16dp–20dp` dan jarak vertikal `12dp–16dp`.
