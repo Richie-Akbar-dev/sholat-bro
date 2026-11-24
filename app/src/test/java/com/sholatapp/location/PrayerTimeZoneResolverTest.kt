@@ -19,6 +19,18 @@ class PrayerTimeZoneResolverTest {
     }
 
     @Test
+    fun `uses coordinate fallback when country is unavailable`() {
+        val zone = PrayerTimeZoneResolver.resolve(
+            latitude = -7.2575,
+            longitude = 112.7521,
+            countryCode = null,
+            adminArea = null
+        )
+
+        assertEquals(PrayerTimeZoneResolver.WIB, zone.id)
+    }
+
+    @Test
     fun `resolves makassar as WITA`() {
         val zone = PrayerTimeZoneResolver.resolve(
             latitude = -5.1477,

@@ -26,8 +26,13 @@ object PrayerTimeZoneResolver {
         fallback: TimeZone = TimeZone.getDefault()
     ): TimeZone {
         val province = adminArea.orEmpty().lowercase(Locale.ROOT)
-        val isIndonesia = countryCode.equals("ID", ignoreCase = true) ||
-            (latitude in -12.0..8.5 && longitude in 94.0..142.5)
+        // A country returned by Geocoder is more precise than the deliberately
+        // broad coordinate box, which otherwise includes neighbouring countries.
+        val isIndonesia = if (countryCode.isNullOrBlank()) {
+            latitude in -12.0..8.5 && longitude in 94.0..142.5
+        } else {
+            countryCode.equals("ID", ignoreCase = true)
+        }
 
         if (!isIndonesia) return fallback
 

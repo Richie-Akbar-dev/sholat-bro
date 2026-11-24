@@ -15,7 +15,7 @@ class DzikirPrayerWindowTest {
         val schedule = sampleSchedule()
 
         assertEquals(
-            "20261008_subuh",
+            "20261008_fajr",
             resolveDzikirPrayerWindow(schedule, instant(2026, Calendar.OCTOBER, 8, 8, 0)).key
         )
         assertEquals(
