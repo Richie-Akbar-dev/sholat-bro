@@ -79,7 +79,7 @@ class MainActivity : ComponentActivity() {
                 // permission dialog never cuts through the opening transition.
                 LaunchedEffect(showMubinWelcome) {
                     if (!showMubinWelcome && !postLaunchActionsRequested) {
-                        delay(MUBIN_SPLASH_EXIT_DURATION_MS)
+                        delay(MUBIN_SPLASH_EXIT_DURATION_MS.toLong())
                         requestPermissions()
                         checkExactAlarmPermission()
                         postLaunchActionsRequested = true

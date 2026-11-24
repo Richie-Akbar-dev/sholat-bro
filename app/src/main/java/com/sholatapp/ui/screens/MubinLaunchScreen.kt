@@ -23,7 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.graphicsLayer
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
@@ -89,7 +89,7 @@ fun MubinLaunchScreen(
                         // transparent canvas; scale only its rendering here.
                         modifier = Modifier
                             .size(76.dp)
-                            .graphicsLayer(scaleX = 3.8f, scaleY = 1.25f)
+                            .scale(scaleX = 3.8f, scaleY = 1.25f)
                     )
                 }
 
