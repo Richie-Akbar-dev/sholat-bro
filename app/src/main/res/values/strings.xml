@@ -21,4 +21,7 @@
     <string name="countdown_format">%1$02d:%2$02d:%3$02d</string>
     <string name="widget_description">Widget waktu sholat berikutnya dengan jam analog dan Mahfudzot Arab</string>
     <string name="countdown_widget_description">Widget countdown transparan untuk sisa waktu salat aktif atau jadwal berikutnya</string>
+    <string name="widget_analog_clock_description">Jam analog dan penanda dua waktu salat berikutnya</string>
+    <string name="widget_countdown_ring_description">Cincin sisa waktu salat</string>
+    <string name="widget_prayer_eyebrow">Salat berikutnya</string>
 </resources>

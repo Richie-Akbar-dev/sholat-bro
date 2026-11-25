@@ -274,18 +274,12 @@ class PrayerWidgetReceiver : AppWidgetProvider() {
                 R.id.prayer_name,
                 if (state.isLocationAvailable) state.nextPrayerName else "Lokasi belum tersedia"
             )
-            views.setTextColor(
-                R.id.prayer_name,
-                if (state.isChecked) 0xFFFFD54F.toInt() else 0xFFD4AF37.toInt()
-            )
+            views.setTextColor(R.id.prayer_name, widgetPrayerNameColor(state.isChecked))
             views.setTextViewText(
                 R.id.prayer_time,
                 if (state.isLocationAvailable) state.nextPrayerTime else "Buka aplikasi"
             )
-            views.setTextColor(
-                R.id.prayer_time,
-                if (state.isChecked) 0xFFFFD54F.toInt() else 0xFFFFE18A.toInt()
-            )
+            views.setTextColor(R.id.prayer_time, widgetPrayerTimeColor(state.isChecked))
             views.setTextViewText(
                 R.id.prayer_check,
                 when {
@@ -295,10 +289,7 @@ class PrayerWidgetReceiver : AppWidgetProvider() {
                     else -> "\u25CB"
                 }
             )
-            views.setTextColor(
-                R.id.prayer_check,
-                if (state.isChecked) 0xFFD4AF37.toInt() else 0xFFFFFFFF.toInt()
-            )
+            views.setTextColor(R.id.prayer_check, widgetPrayerCheckColor(state.isChecked))
             val actionText = when {
                 !state.isLocationAvailable -> ""
                 state.isChecklistActionAvailable && state.isChecked -> "Ketuk untuk batalkan tanda"
@@ -316,7 +307,7 @@ class PrayerWidgetReceiver : AppWidgetProvider() {
                 R.id.quote_arabic,
                 if (state.isLocationAvailable) state.mahfudzotArabic else ""
             )
-            views.setTextColor(R.id.quote_arabic, 0xFFF7FAF7.toInt())
+            views.setTextColor(R.id.quote_arabic, WidgetMubinPalette.WarmOffWhite)
 
             // ── Analog clock: normal hands + two future-prayer hands ──
             views.setImageViewBitmap(
@@ -344,10 +335,12 @@ class PrayerWidgetReceiver : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_root, appPending)
-            // Explicit fallback clears any stale checklist action after a state
-            // update and keeps the future-prayer pill useful.
+            // Explicit fallbacks clear stale checklist actions after a state
+            // update. The action copy now sits beneath the pill, so it receives
+            // the same route rather than becoming a dead visual affordance.
             views.setOnClickPendingIntent(R.id.prayer_check, appPending)
             views.setOnClickPendingIntent(R.id.prayer_pill, appPending)
+            views.setOnClickPendingIntent(R.id.prayer_action, appPending)
 
             // ── Due-prayer checklist tap, handled by an internal receiver ──
             if (state.isLocationAvailable && state.isChecklistActionAvailable &&
@@ -370,6 +363,7 @@ class PrayerWidgetReceiver : AppWidgetProvider() {
                 )
                 views.setOnClickPendingIntent(R.id.prayer_check, checkPending)
                 views.setOnClickPendingIntent(R.id.prayer_pill, checkPending)
+                views.setOnClickPendingIntent(R.id.prayer_action, checkPending)
             }
 
             manager.updateAppWidget(widgetId, views)
@@ -395,21 +389,21 @@ class PrayerWidgetReceiver : AppWidgetProvider() {
 
             val facePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.FILL
-                color = 0xFF143D30.toInt()
+                color = WidgetMubinPalette.HeroSurface
             }
             val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                color = 0xFF8B7226.toInt()
+                color = WidgetMubinPalette.SoftGold
             }
             val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                color = 0xFFC8C8C8.toInt()
+                color = WidgetMubinPalette.HeroTextMuted
                 strokeWidth = 3f
                 strokeCap = Paint.Cap.ROUND
             }
             val centerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.FILL
-                color = 0xFFD4AF37.toInt()
+                color = WidgetMubinPalette.SoftGold
             }
 
             canvas.drawCircle(cx, cy, radius, facePaint)
@@ -434,11 +428,35 @@ class PrayerWidgetReceiver : AppWidgetProvider() {
             // refreshed by normal Widget scheduling; prayer markers stay exact
             // to their scheduled time-of-day.
             val hourAngle = Math.toRadians((hour % 12) * 30.0 + minute * 0.5 - 90.0)
-            drawHand(canvas, cx, cy, hourAngle, radius * 0.45f, 5f, 0xFFFFFFFF.toInt())
+            drawHand(
+                canvas,
+                cx,
+                cy,
+                hourAngle,
+                radius * 0.45f,
+                5f,
+                WidgetMubinPalette.WarmOffWhite
+            )
             val minuteAngle = Math.toRadians(minute * 6.0 + second * 0.1 - 90.0)
-            drawHand(canvas, cx, cy, minuteAngle, radius * 0.65f, 3.5f, 0xFFFFFFFF.toInt())
+            drawHand(
+                canvas,
+                cx,
+                cy,
+                minuteAngle,
+                radius * 0.65f,
+                3.5f,
+                WidgetMubinPalette.WarmOffWhite
+            )
             val secondAngle = Math.toRadians(second * 6.0 - 90.0)
-            drawHand(canvas, cx, cy, secondAngle, radius * 0.72f, 1.5f, 0xFFD4AF37.toInt())
+            drawHand(
+                canvas,
+                cx,
+                cy,
+                secondAngle,
+                radius * 0.72f,
+                1.5f,
+                WidgetMubinPalette.SoftGold
+            )
 
             if (showPrayerHands) {
                 drawPrayerHand(
@@ -448,7 +466,7 @@ class PrayerWidgetReceiver : AppWidgetProvider() {
                     angle = prayerTimeAngle(nextPrayerTotalSeconds),
                     length = radius * 0.74f,
                     width = 4f,
-                    color = 0xFFFFD700.toInt(),
+                    color = WidgetMubinPalette.GoldLight,
                     label = "1"
                 )
                 drawPrayerHand(
@@ -458,7 +476,7 @@ class PrayerWidgetReceiver : AppWidgetProvider() {
                     angle = prayerTimeAngle(followingPrayerTotalSeconds),
                     length = radius * 0.62f,
                     width = 2.5f,
-                    color = 0xFFB08D2C.toInt(),
+                    color = WidgetMubinPalette.GoldMuted,
                     label = "2"
                 )
             }

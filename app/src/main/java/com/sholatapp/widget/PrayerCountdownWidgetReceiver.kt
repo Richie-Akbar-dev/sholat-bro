@@ -319,14 +319,14 @@ class PrayerCountdownWidgetReceiver : AppWidgetProvider() {
                 style = Paint.Style.STROKE
                 strokeWidth = 13f
                 strokeCap = Paint.Cap.ROUND
-                color = 0x4DFFFFFF
+                color = WidgetMubinPalette.CountdownTrack
             }
             val progressPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = 13f
                 strokeCap = Paint.Cap.ROUND
-                color = 0xFFFFD36A.toInt()
-                setShadowLayer(5f, 0f, 1f, 0x99000000.toInt())
+                color = WidgetMubinPalette.GoldLight
+                setShadowLayer(5f, 0f, 1f, WidgetMubinPalette.CountdownShadow)
             }
 
             canvas.drawArc(bounds, 0f, 360f, false, trackPaint)
