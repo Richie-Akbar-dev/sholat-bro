@@ -2,7 +2,7 @@
 
 Salinan mentah 20 gambar yang dilampirkan pengguna untuk pemeriksaan ulang fidelity desain.
 Berkas ini adalah referensi visual, bukan aset produksi. Jangan mengubah binary atau menyalinnya ke resource produksi tanpa provenance/lisensi dan keputusan eksplisit.
-Hasil pemeriksaan silang dan batas fidelity yang aman dicatat dalam `CROSSCHECK.md` (Zikir/Doa), `PUASA-CROSSCHECK.md` (Puasa), `SETTINGS-CROSSCHECK.md` (Pengaturan/pemilih Azan), `KIBLAT-MUTABAAH-CROSSCHECK.md` (Kiblat serta Mutaba’ah/Statistik), dan `QURAN-MUSHAF-CROSSCHECK.md` (Al-Qur’an serta Mushaf terjadwal).
+Hasil pemeriksaan silang dan batas fidelity yang aman dicatat dalam `CROSSCHECK.md` (Zikir/Doa), `PUASA-CROSSCHECK.md` (Puasa), `SETTINGS-CROSSCHECK.md` (Pengaturan/pemilih Azan), `KIBLAT-MUTABAAH-CROSSCHECK.md` (Kiblat serta Mutaba’ah/Statistik), `QURAN-MUSHAF-CROSSCHECK.md` (Al-Qur’an serta Mushaf terjadwal), dan `ONBOARDING-NOTIFICATION-CROSSCHECK.md` (onboarding serta riwayat notifikasi).
 
 | Berkas | Ukuran | SHA-256 |
 |---|---:|---|
