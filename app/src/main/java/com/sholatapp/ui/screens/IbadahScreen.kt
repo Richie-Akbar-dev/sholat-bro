@@ -129,7 +129,7 @@ fun IbadahScreen(onBack: (() -> Unit)? = null) {
 }
 
 @Composable
-private fun IbadahHero(onBack: (() -> Unit)?) {
+internal fun IbadahHero(onBack: (() -> Unit)?) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp),

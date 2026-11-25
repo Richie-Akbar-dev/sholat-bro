@@ -57,6 +57,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -112,7 +113,8 @@ internal data class KiblatDisplayData(
 internal data class KiblatCompassUiState(
     val isAvailable: Boolean,
     val needsCalibration: Boolean,
-    val statusLabel: String
+    val statusLabel: String,
+    val statusDescription: String
 )
 
 /**
@@ -467,7 +469,7 @@ private fun KiblatCalibrationCard(compassUiState: KiblatCompassUiState) {
                 )
                 if (compassUiState.isAvailable) {
                     Text(
-                        text = compassUiState.statusLabel,
+                        text = "${compassUiState.statusLabel} · ${compassUiState.statusDescription}",
                         style = MaterialTheme.typography.labelSmall,
                         color = KiblatColors.TextSecondary,
                         modifier = Modifier.padding(top = 3.dp)
