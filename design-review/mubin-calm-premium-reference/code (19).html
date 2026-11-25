@@ -1,0 +1,363 @@
+<!DOCTYPE html><html lang="id"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport">
+<title>SholatApp - Jadwal Salat</title>
+<!-- Google Fonts: Plus Jakarta Sans, Cinzel, and Roboto -->
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=Roboto:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<!-- Tailwind CSS v3 with Plugins -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            cinzel: ['"Cinzel"', 'serif'],
+            roboto: ['"Roboto"', 'sans-serif'],
+          },
+          colors: {
+            gold: {
+              300: '#FFE082',
+              400: '#FFD54F',
+              500: '#D4AF37',
+              600: '#C59B27',
+              amber: '#F59E0B'
+            }
+          }
+        }
+      }
+    }
+  </script>
+<!-- BEGIN: Custom Styles -->
+<style data-purpose="custom-typography">
+    body {
+      font-family: 'Roboto', sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .font-cinzel {
+      font-family: 'Cinzel', serif;
+    }
+    .font-roboto {
+      font-family: 'Roboto', sans-serif;
+    }
+    .font-jakarta {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+  </style>
+<style data-purpose="glow-effects">
+    .glow-gold-subtle {
+      box-shadow: 0 0 16px -2px rgba(212, 175, 55, 0.28);
+    }
+    .glow-active-row {
+      box-shadow: inset 0 0 0 1px rgba(212, 175, 55, 0.35), 0 4px 20px -2px rgba(0, 0, 0, 0.4);
+    }
+    .clock-glow {
+      box-shadow: 0 0 24px -4px rgba(212, 175, 55, 0.15), inset 0 0 16px rgba(0, 0, 0, 0.4);
+    }
+  </style>
+<!-- END: Custom Styles -->
+<meta content="mobile_tab" name="shell-type"></head>
+<body class="bg-[#091a13] text-white selection:bg-[#D4AF37] selection:text-black min-h-screen flex justify-center items-start antialiased overflow-x-hidden">
+<!-- BEGIN: MobileDeviceFrame -->
+<div class="w-full max-w-[420px] mx-auto min-h-screen relative flex flex-col bg-[#0F291E] text-white shadow-2xl overflow-x-hidden pb-24">
+<!-- Background Ambient Tint -->
+<div class="absolute inset-0 bg-gradient-to-b from-[#133527]/90 via-[#0F291E] to-[#0a1e16] pointer-events-none z-0"></div>
+<!-- Main Content Wrapper -->
+<div class="relative z-10 flex flex-col w-full px-4 pt-5 pb-4">
+<!-- TOP HEADER -->
+<header class="flex items-center justify-between w-full pt-2 pb-2">
+<!-- Left gear icon button -->
+<button aria-label="Pengaturan" class="flex items-center justify-center w-10 h-10 rounded-full bg-[#184333]/60 text-white/80 active:scale-95 transition-all hover:bg-[#184333] hover:text-white border border-white/5">
+<span class="material-symbols-outlined text-[20px]">settings</span>
+</button>
+<!-- Centered title & dual dates -->
+<div class="flex flex-col items-center text-center"><h1 class="text-lg font-semibold tracking-[0.25em] text-white uppercase font-cinzel leading-none select-none">JADWAL SALAT</h1><p class="text-[11px] font-medium tracking-wide mt-1.5 text-[#D4AF37] font-jakarta select-none">20 November 2026 · 10 Jumadilakhir 1448 H</p></div>
+<!-- Right balanced button (Location / Compass quick trigger) -->
+
+</header>
+<!-- DATE NAVIGATION STRIP -->
+<section aria-label="Navigasi Tanggal Mingguan" class="w-full my-3.5">
+<div class="flex items-center justify-between w-full p-1.5 rounded-2xl bg-[#163D2E]/80 border border-white/[0.07] shadow-inner gap-1">
+<!-- Prev Arrow Button -->
+<button aria-label="Hari Sebelumnya" class="w-7 h-11 flex items-center justify-center text-white/50 hover:text-white transition-colors shrink-0 active:scale-90">
+<span class="material-symbols-outlined text-[18px]">chevron_left</span>
+</button>
+<!-- 7 Days Container -->
+<div class="grid grid-cols-7 flex-1 gap-1 items-center">
+<!-- Day 1 (Sen 16) -->
+<button class="flex flex-col items-center py-1.5 px-0.5 rounded-xl hover:bg-[#1F4E3C]/40 transition-colors">
+<span class="text-[10px] font-medium text-white/60">Sen</span>
+<span class="text-xs font-semibold text-white/80 mt-0.5">16</span>
+</button>
+<!-- Day 2 (Sel 17) -->
+<button class="flex flex-col items-center py-1.5 px-0.5 rounded-xl hover:bg-[#1F4E3C]/40 transition-colors">
+<span class="text-[10px] font-medium text-white/60">Sel</span>
+<span class="text-xs font-semibold text-white/80 mt-0.5">17</span>
+</button>
+<!-- Day 3 (Rab 18) -->
+<button class="flex flex-col items-center py-1.5 px-0.5 rounded-xl hover:bg-[#1F4E3C]/40 transition-colors">
+<span class="text-[10px] font-medium text-white/60">Rab</span>
+<span class="text-xs font-semibold text-white/80 mt-0.5">18</span>
+</button>
+<!-- Day 4 (Kam 19) -->
+<button class="flex flex-col items-center py-1.5 px-0.5 rounded-xl hover:bg-[#1F4E3C]/40 transition-colors">
+<span class="text-[10px] font-medium text-white/60">Kam</span>
+<span class="text-xs font-semibold text-white/80 mt-0.5">19</span>
+</button>
+<!-- Day 5: ACTIVE (Jum 20) -->
+<button class="flex flex-col items-center py-1.5 px-0.5 rounded-xl bg-[#1B4D3E] border border-[#D4AF37]/50 shadow-md">
+<span class="text-[10px] font-bold text-[#D4AF37]">Jum</span>
+<span class="text-xs font-bold text-white mt-0.5">20</span>
+<span class="w-1 h-1 rounded-full bg-[#D4AF37] mt-1 shadow-sm"></span>
+</button>
+<!-- Day 6 (Sab 21) -->
+<button class="flex flex-col items-center py-1.5 px-0.5 rounded-xl hover:bg-[#1F4E3C]/40 transition-colors">
+<span class="text-[10px] font-medium text-white/60">Sab</span>
+<span class="text-xs font-semibold text-white/80 mt-0.5">21</span>
+</button>
+<!-- Day 7 (Min 22) -->
+<button class="flex flex-col items-center py-1.5 px-0.5 rounded-xl hover:bg-[#1F4E3C]/40 transition-colors">
+<span class="text-[10px] font-medium text-white/60">Min</span>
+<span class="text-xs font-semibold text-white/80 mt-0.5">22</span>
+</button>
+</div>
+<!-- Next Arrow Button -->
+<button aria-label="Hari Selanjutnya" class="w-7 h-11 flex items-center justify-center text-white/50 hover:text-white transition-colors shrink-0 active:scale-90">
+<span class="material-symbols-outlined text-[18px]">chevron_right</span>
+</button>
+</div>
+</section>
+<!-- ANALOG CLOCK & COUNTDOWN WIDGET -->
+<section aria-label="Jam Analog dan Waktu Menuju Sholat" class="w-full flex flex-col items-center justify-center my-2">
+<!-- Minimalist Analog Clock (124px diameter) -->
+<div class="relative w-[124px] h-[124px] rounded-full bg-[#133829] border border-[#D4AF37]/25 clock-glow flex items-center justify-center">
+<svg class="w-full h-full p-2" fill="none" viewBox="0 0 140 140" xmlns="http://www.w3.org/2000/svg">
+<!-- 12 Dial Markers -->
+<circle cx="70" cy="14" fill="#D4AF37" r="2"></circle>
+<circle cx="98" cy="21.5" fill="#A4C2B5" opacity="0.6" r="1.3"></circle>
+<circle cx="118.5" cy="42" fill="#A4C2B5" opacity="0.6" r="1.3"></circle>
+<circle cx="126" cy="70" fill="#D4AF37" r="2"></circle>
+<circle cx="118.5" cy="98" fill="#A4C2B5" opacity="0.6" r="1.3"></circle>
+<circle cx="98" cy="118.5" fill="#A4C2B5" opacity="0.6" r="1.3"></circle>
+<circle cx="70" cy="126" fill="#D4AF37" r="2"></circle>
+<circle cx="42" cy="118.5" fill="#A4C2B5" opacity="0.6" r="1.3"></circle>
+<circle cx="21.5" cy="98" fill="#A4C2B5" opacity="0.6" r="1.3"></circle>
+<circle cx="14" cy="70" fill="#D4AF37" r="2"></circle>
+<circle cx="21.5" cy="42" fill="#A4C2B5" opacity="0.6" r="1.3"></circle>
+<circle cx="42" cy="21.5" fill="#A4C2B5" opacity="0.6" r="1.3"></circle>
+<!-- Inner subtle guide circle -->
+<circle cx="70" cy="70" r="54" stroke="#ffffff" stroke-opacity="0.04" stroke-width="1"></circle>
+<!-- Hour Hand (Pointing to ~17:32 -> 166 deg) -->
+<line stroke="#D4AF37" stroke-linecap="round" stroke-width="2.2" x1="70" x2="76" y1="70" y2="95"></line>
+<!-- Minute Hand (Pointing to ~32 min -> 192 deg) -->
+<line stroke="#FFE088" stroke-linecap="round" stroke-width="1.6" x1="70" x2="63" y1="70" y2="108"></line>
+<!-- Second/Accent Hand -->
+<line opacity="0.8" stroke="#52B788" stroke-linecap="round" stroke-width="1" x1="70" x2="70" y1="70" y2="35"></line>
+<!-- Center Pivot -->
+<circle cx="70" cy="70" fill="#D4AF37" r="3.2"></circle>
+<circle cx="70" cy="70" fill="#0F291E" r="1.2"></circle>
+</svg>
+</div>
+<!-- Centered Countdown Pill -->
+<div class="mt-3 px-4 py-1.5 rounded-full bg-[#163D2E]/90 border border-[#D4AF37]/30 flex items-center gap-2 shadow-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-[#D4AF37] animate-pulse"></span>
+<p class="text-xs text-white/90 font-medium font-roboto">
+          Menuju <span class="text-[#D4AF37] font-semibold">Maghrib</span> dalam <span class="text-[#D4AF37] font-semibold">27 menit</span>
+</p>
+</div>
+</section>
+<!-- FULL-WIDTH CLEAN FLAT PRAYER SCHEDULE LIST -->
+<section aria-label="Daftar Waktu Sholat" class="w-full mt-3">
+<div class="w-full rounded-2xl bg-[#143729]/80 border border-[#1B4D3E]/70 overflow-hidden shadow-lg divide-y divide-[#1B4D3E]/50">
+<!-- 1. Imsak (Non-obligatory) -->
+<div class="flex items-center justify-between px-4 py-3.5 hover:bg-white/[0.02] transition-colors">
+<div class="flex items-center gap-3.5">
+<div class="w-6 h-6 flex items-center justify-center text-white/60">
+<!-- Crescent with early star -->
+<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+<path d="M12 3a9 9 0 109 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 01-4.4 2.26 5.403 5.403 0 01-3.14-9.8A9.04 9.04 0 0012 3z" stroke-linecap="round" stroke-linejoin="round"></path>
+<circle cx="19" cy="5" fill="currentColor" r="1" stroke="none"></circle>
+</svg>
+</div>
+<span class="text-sm font-medium text-white/70">Imsak</span>
+</div>
+<div class="flex items-center gap-4">
+<span class="text-sm font-medium tabular-nums text-white/70">04:21</span>
+<div class="w-6 h-6 flex items-center justify-center text-white/30">
+<span class="material-symbols-outlined text-[16px]">notifications_none</span>
+</div>
+</div>
+</div>
+<!-- 2. Subuh (Obligatory - Done) -->
+<div class="flex items-center justify-between px-4 py-3.5 hover:bg-white/[0.02] transition-colors">
+<div class="flex items-center gap-3.5">
+<div class="w-6 h-6 flex items-center justify-center text-[#D4AF37]">
+<!-- Sunrise horizon line with rising rays -->
+<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+<path d="M3 18h18M6 18a6 6 0 0112 0" stroke-linecap="round" stroke-linejoin="round"></path>
+<path d="M12 5v4m-5.657 1.343l2.829 2.829m8.485-2.829l-2.828 2.829" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+</div>
+<span class="text-sm font-semibold text-white">Subuh</span>
+</div>
+<div class="flex items-center gap-4">
+<span class="text-sm font-semibold tabular-nums text-white">04:31</span>
+<button class="w-6 h-6 rounded-full bg-[#D4AF37] flex items-center justify-center text-[#0F291E] shadow-sm active:scale-90 transition-transform" title="Sudah dikerjakan">
+<span class="material-symbols-outlined text-[15px] font-bold">check</span>
+</button>
+</div>
+</div>
+<!-- 3. Terbit / Syuruq (Non-obligatory) -->
+<div class="flex items-center justify-between px-4 py-3.5 hover:bg-white/[0.02] transition-colors">
+<div class="flex items-center gap-3.5">
+<div class="w-6 h-6 flex items-center justify-center text-white/60">
+<!-- Sun climbing over horizon with morning rays -->
+<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+<path d="M3 20h18M4 19l4.5-5.5 3.5 4 4-5 4 6.5" stroke-linecap="round" stroke-linejoin="round"></path>
+<path d="M12 4v4m-3.5 1.5l2.5-2.5m4.5 2.5l-2.5-2.5" stroke-linecap="round" stroke-linejoin="round"></path>
+<circle cx="12" cy="11" r="2.5" stroke-linecap="round"></circle>
+</svg>
+</div>
+<span class="text-sm font-medium text-white/70">Terbit (Syuruq)</span>
+</div>
+<div class="flex items-center gap-4">
+<span class="text-sm font-medium tabular-nums text-white/70">05:47</span>
+<div class="w-6 h-6 flex items-center justify-center text-white/30">
+<span class="material-symbols-outlined text-[16px]">notifications_none</span>
+</div>
+</div>
+</div>
+<!-- 4. Dzuhur (Obligatory - Done) -->
+<div class="flex items-center justify-between px-4 py-3.5 hover:bg-white/[0.02] transition-colors">
+<div class="flex items-center gap-3.5">
+<div class="w-6 h-6 flex items-center justify-center text-[#D4AF37]">
+<!-- High overhead sun with radiant rays -->
+<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+<circle cx="12" cy="12" r="4" stroke-linecap="round"></circle>
+<path d="M12 2.5v2.5m0 14v2.5M2.5 12h2.5m14 0h2.5M5.28 5.28l1.77 1.77m9.9 9.9l1.77 1.77M5.28 18.72l1.77-1.77m9.9-9.9l1.77-1.77" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+</div>
+<span class="text-sm font-semibold text-white">Dzuhur</span>
+</div>
+<div class="flex items-center gap-4">
+<span class="text-sm font-semibold tabular-nums text-white">12:02</span>
+<button class="w-6 h-6 rounded-full bg-[#D4AF37] flex items-center justify-center text-[#0F291E] shadow-sm active:scale-90 transition-transform" title="Sudah dikerjakan">
+<span class="material-symbols-outlined text-[15px] font-bold">check</span>
+</button>
+</div>
+</div>
+<!-- 5. Ashar (Obligatory - Done) -->
+<div class="flex items-center justify-between px-4 py-3.5 hover:bg-white/[0.02] transition-colors">
+<div class="flex items-center gap-3.5">
+<div class="w-6 h-6 flex items-center justify-center text-[#D4AF37]">
+<!-- Afternoon sun with slant ray indicator -->
+<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+<circle cx="9" cy="9" r="3.5" stroke-linecap="round"></circle>
+<path d="M9 2.5v2m0 9v2M2.5 9h2m9 0h2M4.4 4.4l1.4 1.4m6.4 6.4l1.4 1.4M4.4 13.6l1.4-1.4" stroke-linecap="round"></path>
+<path d="M13 18l7.5-7.5" stroke-dasharray="2 2" stroke-linecap="round"></path>
+<path d="M12 21h9" stroke-linecap="round"></path>
+</svg>
+</div>
+<span class="text-sm font-semibold text-white">Ashar</span>
+</div>
+<div class="flex items-center gap-4">
+<span class="text-sm font-semibold tabular-nums text-white">15:58</span>
+<button class="w-6 h-6 rounded-full bg-[#D4AF37] flex items-center justify-center text-[#0F291E] shadow-sm active:scale-90 transition-transform" title="Sudah dikerjakan">
+<span class="material-symbols-outlined text-[15px] font-bold">check</span>
+</button>
+</div>
+</div>
+<!-- 6. Maghrib: ACTIVE ROW (Next Prayer) -->
+<div class="flex items-center justify-between px-4 py-4 bg-[#184333] border-y border-[#D4AF37]/50 glow-active-row relative">
+<div class="flex items-center gap-3.5">
+<div class="w-6 h-6 flex items-center justify-center text-[#D4AF37]">
+<!-- Sun setting below horizon line with dusk glow -->
+<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.7" viewBox="0 0 24 24">
+<path d="M3 17h18M5 21h14M7 17a5 5 0 0110 0" stroke-linecap="round" stroke-linejoin="round"></path>
+<path d="M12 7v4m-2-2l2 2 2-2" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+</div>
+<div class="flex flex-col text-left">
+<div class="flex items-center gap-2">
+<span class="text-[15px] font-bold text-[#D4AF37]">Maghrib</span>
+<span class="w-1.5 h-1.5 rounded-full bg-[#D4AF37] animate-ping"></span>
+</div>
+<span class="text-[11px] font-medium text-[#A6F4B5]/90">Waktu berikutnya</span>
+</div>
+</div>
+<div class="flex items-center gap-4">
+<span class="text-lg font-bold tabular-nums text-[#D4AF37]">17:59</span>
+<button class="w-6 h-6 rounded-full border-2 border-[#D4AF37] flex items-center justify-center hover:bg-[#D4AF37]/20 active:scale-90 transition-all" title="Tandai Selesai">
+<span class="w-2 h-2 rounded-full bg-[#D4AF37]"></span>
+</button>
+</div>
+</div>
+<!-- 7. Isya (Obligatory - Pending) -->
+<div class="flex items-center justify-between px-4 py-3.5 hover:bg-white/[0.02] transition-colors">
+<div class="flex items-center gap-3.5">
+<div class="w-6 h-6 flex items-center justify-center text-white/60">
+<!-- Crescent moon with night stars -->
+<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+<path d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" stroke-linecap="round" stroke-linejoin="round"></path>
+<path d="M18 5v4m-2-2h4" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+</div>
+<span class="text-sm font-semibold text-white/80">Isya</span>
+</div>
+<div class="flex items-center gap-4">
+<span class="text-sm font-semibold tabular-nums text-white/80">19:12</span>
+<button class="w-6 h-6 rounded-full border border-white/30 flex items-center justify-center hover:border-white/60 active:scale-90 transition-colors" title="Belum Dikerjakan">
+<span class="w-1.5 h-1.5 rounded-full bg-white/40"></span>
+</button>
+</div>
+</div>
+<!-- 8. Tahajud (Sunnah) -->
+<div class="flex items-center justify-between px-4 py-3.5 hover:bg-white/[0.02] transition-colors">
+<div class="flex items-center gap-3.5">
+<div class="w-6 h-6 flex items-center justify-center text-white/60">
+<!-- Minimal star / prayer sparkle icon -->
+<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
+<path d="M12 2l2.4 5.6L20 10l-4.2 3.8 1.2 5.8L12 16.6 7 19.6l1.2-5.8L4 10l5.6-2.4L12 2z" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+</div>
+<div class="flex items-center gap-2">
+<span class="text-sm font-medium text-white/70">Tahajud</span>
+<span class="text-[9px] uppercase px-1.5 py-0.5 rounded bg-[#1B4D3E] text-[#A6F4B5] font-semibold tracking-wider border border-[#A6F4B5]/20">Sunnah</span>
+</div>
+</div>
+<div class="flex items-center gap-4">
+<span class="text-sm font-medium tabular-nums text-white/70">02:30</span>
+<div class="w-6 h-6 flex items-center justify-center text-white/30">
+<span class="material-symbols-outlined text-[16px]">notifications_none</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+</div>
+<!-- FIXED BOTTOM NAVIGATION BAR -->
+<nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[420px] bg-[#f4f4ef]/95 backdrop-blur-md border-t border-[#e3e3de] px-2 pt-2 pb-5 z-50 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]" data-purpose="bottom-tab-bar">
+<div class="grid grid-cols-5 items-center w-full"><!-- Tab 1: Beranda --><a class="flex flex-col items-center justify-center text-[#404945] hover:text-[#003629] transition-colors group py-1 select-none" href="#beranda"><span class="material-symbols-outlined text-[22px] mb-0.5 text-[#404945] group-hover:text-[#003629]">home</span><span class="text-[10px] font-medium tracking-tight whitespace-nowrap">Beranda</span></a><!-- Tab 2: Salat (ACTIVE) --><a class="flex flex-col items-center justify-center group select-none" href="#salat"><div class="px-3.5 py-1 rounded-full bg-[#1b4d3e]/15 border border-[#1b4d3e]/30 flex flex-col items-center justify-center"><span class="material-symbols-outlined text-[20px] text-[#003629]">mosque</span><span class="text-[10px] font-bold text-[#003629] mt-0.5 whitespace-nowrap">Salat</span></div></a><!-- Tab 3: Zikir --><a class="flex flex-col items-center justify-center text-[#404945] hover:text-[#003629] transition-colors group py-1 select-none" href="#zikir"><span class="material-symbols-outlined text-[22px] mb-0.5 text-[#404945] group-hover:text-[#003629]">auto_awesome</span><span class="text-[10px] font-medium tracking-tight whitespace-nowrap">Zikir</span></a><!-- Tab 4: Puasa --><a class="flex flex-col items-center justify-center text-[#404945] hover:text-[#003629] transition-colors group py-1 select-none" href="#puasa"><span class="material-symbols-outlined text-[22px] mb-0.5 text-[#404945] group-hover:text-[#003629]">dark_mode</span><span class="text-[10px] font-medium tracking-tight whitespace-nowrap">Puasa</span></a><!-- Tab 5: Pengaturan --><a class="flex flex-col items-center justify-center text-[#404945] hover:text-[#003629] transition-colors group py-1 select-none" href="#pengaturan"><span class="material-symbols-outlined text-[22px] mb-0.5 text-[#404945] group-hover:text-[#003629]">settings</span><span class="text-[10px] font-medium tracking-tight whitespace-nowrap">Pengaturan</span></a></div>
+</nav>
+</div>
+<!-- END: MobileDeviceFrame -->
+<script>
+  // Simple check button interaction
+  document.querySelectorAll('button[title="Tandai Selesai"], button[title="Sudah dikerjakan"]').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      btn.classList.toggle('opacity-70');
+    });
+  });
+</script>
+
+
+
+
+
+
+</body></html>

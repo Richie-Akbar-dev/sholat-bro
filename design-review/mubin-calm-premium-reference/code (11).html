@@ -1,0 +1,76 @@
+<!DOCTYPE html><html lang="id"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport">
+<title>SholatApp - Surah Al-Ikhlas</title>
+<!-- Tailwind CSS v3 with plugins -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Google Fonts for UI (Plus Jakarta Sans) & Arabic Script (Amiri) -->
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&amp;family=Roboto:wght@400;500;700&amp;display=swap" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            appDarkGreen: '#143A2E',
+            appPrimaryGreen: '#1B4D3E',
+            appGold: '#A97C0E',
+            appPaleSage: '#A8C3B4',
+            appBgWarm: '#F5F5F0',
+            appCharcoalGreen: '#1F2E28',
+          },
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            arabic: ['"Amiri"', 'serif'],
+          },
+          borderRadius: {
+            '20': '20px',
+            '24': '24px',
+          },
+          boxShadow: {
+            'card': '0 2px 8px -2px rgba(20, 58, 46, 0.05), 0 1px 4px -1px rgba(0, 0, 0, 0.03)',
+            'nav': '0 -4px 16px -1px rgba(20, 58, 46, 0.06)',
+          }
+        }
+      }
+    }
+  </script>
+<style data-purpose="base-typography">
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #ECECE7;
+      margin: 0;
+      padding: 0;
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .font-arabic {
+      font-family: 'Amiri', serif;
+      direction: rtl;
+      unicode-bidi: isolate;
+    }
+  </style>
+</head>
+<body class="flex justify-center items-center min-h-screen">
+<!-- BEGIN: MobileContainer -->
+<!-- Constrained mobile frame for ~390px-412px Android viewport representation -->
+<div class="w-full max-w-[412px] min-h-screen bg-appBgWarm flex flex-col relative shadow-2xl overflow-x-hidden" data-purpose="mobile-viewport" style="background-color: rgb(247, 244, 238);">
+<!-- BEGIN: TopHeaderBlock -->
+<header class="bg-appDarkGreen rounded-b-24 pt-2 pb-5 px-4 sticky top-0 z-30 shadow-md" style="background-color: rgb(15, 41, 30);"><div class="flex items-center justify-between mt-1 px-1"><div class="flex items-center space-x-3"><button aria-label="Kembali" class="w-9 h-9 rounded-full flex items-center justify-center text-white hover:bg-white/10 active:bg-white/20 transition-colors" type="button"><span class="material-symbols-outlined text-[22px]">arrow_back</span></button><div><h1 class="text-[22px] font-bold text-white leading-tight tracking-wide" style="font-family: Cinzel, serif;">Al-Ikhlas</h1><p class="text-[13px] text-appPaleSage font-medium mt-0.5">Mekah · 4 ayat</p></div></div><div class="font-arabic text-[26px] font-bold leading-none select-none text-white" style="font-family: Amiri, serif;">الإخلاص</div></div></header>
+<!-- END: TopHeaderBlock -->
+<!-- BEGIN: ReadingArea -->
+<main class="flex-1 px-4 pt-3 pb-24 space-y-2.5"><div class="bg-white rounded-20 py-4 px-4 text-center shadow-card border border-stone-100" data-purpose="basmalah-card"><div class="font-arabic text-[25px] font-bold leading-loose select-none" style="font-family: Amiri, serif; color: rgb(15, 41, 30);">بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ</div><p class="text-[12px] text-gray-500 italic mt-0.5 font-normal">Dengan nama Allah Yang Maha Pengasih, Maha Penyayang</p></div><article class="bg-white rounded-20 p-[18px] shadow-card border border-stone-100 transition-all" data-purpose="ayah-card"><div class="flex items-center justify-between mb-3"><span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-[14px] font-arabic font-bold text-[#A97C0E] bg-[#FAF8F3] border border-[#D4AF37]/50 shadow-xs select-none">١</span></div><div class="font-arabic text-[26px] text-right leading-[2.3] font-semibold my-1 select-text" style="font-family: Amiri, serif; color: rgb(15, 41, 30); direction: rtl;">قُلْ هُوَ اللّٰهُ اَحَدٌۚ</div><div class="text-[13px] text-gray-500 italic mt-2.5 font-normal leading-relaxed">"Qul huwallāhu aḥad."</div><p class="text-[14px] text-gray-700 font-normal leading-relaxed mt-1">Katakanlah (Muhammad), "Dialah Allah, Yang Maha Esa."</p></article><article class="bg-white rounded-20 p-[18px] shadow-card border border-stone-100 transition-all" data-purpose="ayah-card"><div class="flex items-center justify-between mb-3"><span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-[14px] font-arabic font-bold text-[#A97C0E] bg-[#FAF8F3] border border-[#D4AF37]/50 shadow-xs select-none">٢</span></div><div class="font-arabic text-[26px] text-right leading-[2.3] font-semibold my-1 select-text" style="font-family: Amiri, serif; color: rgb(15, 41, 30); direction: rtl;">اَللّٰهُ الصَّمَدُۚ</div><div class="text-[13px] text-gray-500 italic mt-2.5 font-normal leading-relaxed">"Allāhuṣ-ṣamad."</div><p class="text-[14px] text-gray-700 font-normal leading-relaxed mt-1">Allah tempat meminta segala sesuatu.</p></article><article class="bg-white rounded-20 p-[18px] shadow-card border border-stone-100 transition-all" data-purpose="ayah-card"><div class="flex items-center justify-between mb-3"><span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-[14px] font-arabic font-bold text-[#A97C0E] bg-[#FAF8F3] border border-[#D4AF37]/50 shadow-xs select-none">٣</span></div><div class="font-arabic text-[26px] text-right leading-[2.3] font-semibold my-1 select-text" style="font-family: Amiri, serif; color: rgb(15, 41, 30); direction: rtl;">لَمْ يَلِدْ وَلَمْ يُوْلَدْۙ</div><div class="text-[13px] text-gray-500 italic mt-2.5 font-normal leading-relaxed">"Lam yalid wa lam yūlad."</div><p class="text-[14px] text-gray-700 font-normal leading-relaxed mt-1">(Allah) tidak beranak dan tidak pula diperanakkan,</p></article><article class="bg-white rounded-20 p-[18px] shadow-card border border-stone-100 transition-all" data-purpose="ayah-card"><div class="flex items-center justify-between mb-3"><span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-[14px] font-arabic font-bold text-[#A97C0E] bg-[#FAF8F3] border border-[#D4AF37]/50 shadow-xs select-none">٤</span></div><div class="font-arabic text-[26px] text-right leading-[2.3] font-semibold my-1 select-text" style="font-family: Amiri, serif; color: rgb(15, 41, 30); direction: rtl;">وَلَمْ يَكُنْ لَّهٗ كُفُوًا اَحَدٌ ࣖ</div><div class="text-[13px] text-gray-500 italic mt-2.5 font-normal leading-relaxed">"Wa lam yakul lahū kufuwan aḥad."</div><p class="text-[14px] text-gray-700 font-normal leading-relaxed mt-1">Dan tidak ada sesuatu yang setara dengan Dia.</p></article></main>
+<!-- END: ReadingArea -->
+<!-- BEGIN: FixedBottomBar -->
+
+<!-- END: FixedBottomBar -->
+</div>
+<!-- END: MobileContainer -->
+
+
+
+
+
+
+</body></html>

@@ -1,0 +1,89 @@
+<!DOCTYPE html><html lang="id"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport">
+<title>Mubin - Zikir Harian</title>
+<!-- Tailwind CSS CDN -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Google Fonts: Plus Jakarta Sans, Amiri (Arabic), Cinzel -->
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&amp;family=Cinzel:wght@600;700;800&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=Roboto:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script id="tailwind-config">
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            serif: ['Cinzel', 'serif'],
+            arabic: ['Amiri', 'serif'],
+          },
+          colors: {
+            brand: {
+              dark: '#143A2E',
+              darker: '#0D261E',
+              forest: '#1B4D3E',
+              surface: '#F5F5F0',
+              surfaceLow: '#ECECE6',
+              gold: '#D4AF37',
+              goldDark: '#A97C0E',
+              goldLight: '#FDF7E7',
+              goldBorder: 'rgba(212, 175, 55, 0.35)',
+              accent: '#2E7D32',
+              accentLight: '#E8F5E9',
+              accentMuted: '#E0E7E3'
+            }
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    /* Hide scrollbars for clean native app feel */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    /* Touch feedback active transitions */
+    .tap-active:active {
+      transform: scale(0.98);
+    }
+    .touch-target {
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  </style>
+<meta content="mobile_tab" name="shell-type"></head>
+<body class="bg-[#E9E9E2] text-gray-800 font-sans flex justify-center items-start min-h-screen p-0 sm:py-6 antialiased selection:bg-[#143A2E] selection:text-white">
+<!-- Mobile Device Shell Frame (390px x 844px standard modern Android/iOS viewport) -->
+<div class="relative w-full max-w-[392px] h-[844px] max-h-screen sm:max-h-[844px] bg-[#F5F5F0] overflow-hidden flex flex-col shadow-2xl sm:rounded-[36px] border border-black/5" style="background-color: rgb(247, 244, 238);">
+<!-- TOP STATUS BAR (Android/M3 style) -->
+<!-- SCROLLABLE MAIN CONTENT AREA -->
+<main class="flex-1 overflow-y-auto no-scrollbar flex flex-col pb-24"><div class="flex flex-col w-full pb-28"><div class="bg-[#0F291E] text-white pt-6 pb-5 px-5 rounded-b-[28px] shadow-md flex flex-col gap-3 relative overflow-hidden"><div class="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-[#1B4D3E]/30 blur-2xl pointer-events-none"></div><div class="flex items-center justify-between relative z-10"><div class="flex items-center gap-2"><span class="text-[10px] tracking-widest font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/30" style="font-family: 'Cinzel', serif;">MUBIN</span><span class="text-xs text-white/70 font-medium">Zikir Harian</span></div><div class="flex items-center gap-1.5"><button type="button" onclick="toggleVibration()" id="btnHaptic" title="Haptic Feedback" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/90 transition-colors"><span class="material-symbols-outlined text-[18px]">vibration</span></button><button type="button" onclick="resetTasbih()" title="Reset Hitungan" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/90 transition-colors"><span class="material-symbols-outlined text-[18px]">restart_alt</span></button></div></div><div class="relative z-10"><h1 class="text-xl tracking-wide font-bold text-white" style="font-family: 'Cinzel', serif;">Dzikir &amp; Tasbih</h1><p class="text-xs text-white/75 mt-0.5">Menenangkan hati dan menyempurnakan hari dengan mengingat-Nya</p></div><div class="flex items-center gap-2 overflow-x-auto no-scrollbar pt-1 relative z-10"><button type="button" onclick="selectSession(this, 'Setelah Sholat')" class="session-chip px-3.5 py-1 rounded-full text-xs font-semibold bg-[#D4AF37] text-[#0F291E] shadow-sm transition-all whitespace-nowrap">Setelah Sholat</button><button type="button" onclick="selectSession(this, 'Pagi')" class="session-chip px-3.5 py-1 rounded-full text-xs font-medium bg-white/10 hover:bg-white/15 text-white/90 border border-white/10 transition-all whitespace-nowrap">Pagi</button><button type="button" onclick="selectSession(this, 'Petang')" class="session-chip px-3.5 py-1 rounded-full text-xs font-medium bg-white/10 hover:bg-white/15 text-white/90 border border-white/10 transition-all whitespace-nowrap">Petang</button><button type="button" onclick="selectSession(this, 'Tasbih Istighfar')" class="session-chip px-3.5 py-1 rounded-full text-xs font-medium bg-white/10 hover:bg-white/15 text-white/90 border border-white/10 transition-all whitespace-nowrap">Istighfar</button></div></div><div class="px-4 pt-4 flex flex-col gap-4"><div class="bg-white rounded-2xl p-4 shadow-sm border border-[#143A2E]/10 flex flex-col items-center text-center gap-2 relative"><div class="flex items-center justify-between w-full"><span class="text-[10px] font-semibold text-[#143A2E] bg-[#E8F5E9] px-2.5 py-0.5 rounded-full border border-[#143A2E]/10">Dzikir ke-1 dari 3</span><span class="text-[11px] text-gray-500 font-medium flex items-center gap-1"><span class="material-symbols-outlined text-[14px] text-[#D4AF37]">auto_awesome</span> Target: 33x</span></div><p dir="rtl" lang="ar" class="text-2xl pt-2 font-bold text-[#0F291E] transition-all" style="font-family: 'Amiri', serif; line-height: 1.8;">سُبْحَانَ اللَّهِ</p><p class="text-xs font-semibold text-gray-700 italic tracking-wide">“Subhanallah”</p><p class="text-xs text-gray-600 leading-relaxed max-w-[280px]">Maha Suci Allah dari segala kekurangan dan kesyirikan.</p></div><div class="flex flex-col items-center justify-center pt-2 relative"><div class="relative flex items-center justify-center"><svg class="w-56 h-56 -rotate-90 transform" viewBox="0 0 200 200"><circle cx="100" cy="100" r="82" stroke="#E6E2D8" stroke-width="9" fill="none"></circle><circle id="tasbihProgressRing" cx="100" cy="100" r="82" stroke="#D4AF37" stroke-width="9" stroke-linecap="round" stroke-dasharray="515.22" stroke-dashoffset="0" fill="none" class="transition-all duration-200"></circle></svg><button id="btnTasbihCircle" type="button" onclick="incrementTasbih()" class="absolute w-44 h-44 rounded-full bg-white shadow-[0_12px_28px_rgba(15,41,30,0.12)] border-2 border-[#D4AF37]/30 flex flex-col items-center justify-center active:scale-95 transition-transform cursor-pointer select-none group"><span class="text-[11px] uppercase tracking-wider text-gray-400 font-medium">Hitungan</span><span id="tasbihCount" class="text-5xl font-extrabold text-[#0F291E] tracking-tight my-0.5" style="font-family: 'Cinzel', serif;">33</span><div class="flex items-center gap-1 text-xs font-semibold text-[#D4AF37]"><span class="material-symbols-outlined text-[14px]">check_circle</span><span id="tasbihTargetLabel">Selesai (33 / 33)</span></div></button></div><p class="text-[11px] text-gray-500 mt-3 font-medium flex items-center gap-1.5"><span class="material-symbols-outlined text-[14px] text-[#143A2E]">touch_app</span> Ketuk lingkaran untuk menghitung</p></div><div class="grid grid-cols-2 gap-2.5 pt-1"><button type="button" onclick="nextDhikr()" class="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-white text-[#0F291E] border border-[#143A2E]/10 font-medium text-xs shadow-sm hover:bg-[#F5F5F0] active:scale-95 transition-all"><span class="material-symbols-outlined text-[16px]">skip_next</span> Dzikir Selanjutnya</button><button type="button" onclick="resetTasbih()" class="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-white text-gray-700 border border-gray-200 font-medium text-xs shadow-sm hover:bg-gray-50 active:scale-95 transition-all"><span class="material-symbols-outlined text-[16px]">refresh</span> Ulangi Hitungan</button></div><div class="bg-[#F2ECE1]/70 rounded-2xl p-3.5 border border-[#D4AF37]/25 flex items-start gap-2.5"><div class="w-7 h-7 rounded-full bg-[#D4AF37]/20 flex items-center justify-center text-[#9E7A0D] flex-shrink-0 mt-0.5"><span class="material-symbols-outlined text-[16px]">menu_book</span></div><div><h2 class="text-xs font-bold text-[#0F291E]">Keutamaan Dzikir</h2><p class="text-[11px] text-gray-700 leading-relaxed mt-0.5">Membaca Subhanallah 33 kali menghapuskan kesalahan walau sebanyak buih di lautan (HR. Muslim).</p></div></div></div></div></main>
+<!-- 4. FIXED MATERIAL 3 BOTTOM NAVIGATION BAR (5 Tabs) -->
+<nav class="absolute bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-gray-200/80 px-2 py-1.5 flex justify-around items-center z-30 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]"><a class="flex flex-col items-center justify-center flex-1 py-1 text-gray-500 hover:text-[#0F291E] transition-colors" href="#" style="font-family: &quot;Plus Jakarta Sans&quot;, sans-serif;"><span class="material-symbols-outlined text-[20px]">home</span><span class="text-[11px] font-medium mt-0.5">Beranda</span></a><a class="flex flex-col items-center justify-center flex-1 py-1 text-gray-500 hover:text-[#0F291E] transition-colors" href="#" style="font-family: &quot;Plus Jakarta Sans&quot;, sans-serif;"><span class="material-symbols-outlined text-[20px]">schedule</span><span class="text-[11px] font-medium mt-0.5">Salat</span></a><a class="flex flex-col items-center justify-center flex-1 py-1 group" href="#" style="font-family: &quot;Plus Jakarta Sans&quot;, sans-serif;"><div class="w-14 h-7 rounded-full bg-[#E8F5E9] text-[#0F291E] flex items-center justify-center shadow-sm border border-[#143A2E]/10"><span class="material-symbols-outlined text-[20px] text-[#A97C0E]">all_inclusive</span></div><span class="text-[11px] font-bold text-[#0F291E] mt-0.5">Zikir</span></a><a class="flex flex-col items-center justify-center flex-1 py-1 text-gray-500 hover:text-[#0F291E] transition-colors" href="#" style="font-family: &quot;Plus Jakarta Sans&quot;, sans-serif;"><span class="material-symbols-outlined text-[20px]">dark_mode</span><span class="text-[11px] font-medium mt-0.5">Puasa</span></a><a class="flex flex-col items-center justify-center flex-1 py-1 text-gray-500 hover:text-[#0F291E] transition-colors" href="#" style="font-family: &quot;Plus Jakarta Sans&quot;, sans-serif;"><span class="material-symbols-outlined text-[20px]">settings</span><span class="text-[11px] font-medium mt-0.5">Pengaturan</span></a></nav>
+</div>
+<!-- INTERACTIVE LOGIC: Category Filter Chips -->
+<script>
+    function setCategory(cat) {
+      const chips = ['chipPagi', 'chipPetang', 'chipSholat', 'chipUmum'];
+      chips.forEach(id => {
+        const el = document.getElementById(id);
+        if (id.toLowerCase().includes(cat)) {
+          el.className = "cat-chip flex-shrink-0 px-4 py-1.5 rounded-full font-bold bg-[#D4AF37] text-[#143A2E] shadow-sm transition-all";
+        } else {
+          el.className = "cat-chip flex-shrink-0 px-4 py-1.5 rounded-full font-medium bg-white/10 hover:bg-white/15 text-white/90 border border-white/10 transition-all";
+        }
+      });
+    }
+  </script>
+
+
+
+
+
+
+</body></html>

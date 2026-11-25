@@ -1,0 +1,233 @@
+<!DOCTYPE html><html lang="id"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport">
+<title>Mubin - Zikir Harian</title>
+<!-- Tailwind CSS CDN -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<!-- Google Fonts: Plus Jakarta Sans, Amiri (Arabic), Cinzel -->
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&amp;family=Cinzel:wght@600;700;800&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&amp;family=Cinzel:wght@500;600;700;800&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=Roboto:ital,wght@0,300;0,400;0,500;0,700;1,400&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            serif: ['Cinzel', 'serif'],
+            arabic: ['Amiri', 'serif'],
+          },
+          colors: {
+            brand: {
+              dark: '#143A2E',
+              darker: '#0D261E',
+              forest: '#1B4D3E',
+              surface: '#F5F5F0',
+              surfaceLow: '#ECECE6',
+              gold: '#D4AF37',
+              goldDark: '#A97C0E',
+              goldLight: '#FDF7E7',
+              goldBorder: 'rgba(212, 175, 55, 0.35)',
+              accent: '#2E7D32',
+              accentLight: '#E8F5E9',
+              accentMuted: '#E0E7E3'
+            }
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    /* Hide scrollbars for clean native app feel */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    /* Touch feedback active transitions */
+    .tap-active:active {
+      transform: scale(0.98);
+    }
+    .touch-target {
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  </style>
+</head>
+<body class="bg-[#EAE8E1] text-gray-800 font-sans flex justify-center items-start min-h-screen p-0 sm:py-6 antialiased selection:bg-[#0F291E] selection:text-white">
+<!-- Mobile Device Shell Frame (390px x 844px standard modern Android/iOS viewport) -->
+<div class="relative w-full max-w-[392px] h-[844px] max-h-screen sm:max-h-[844px] bg-[#F5F5F0] overflow-hidden flex flex-col shadow-2xl sm:rounded-[36px] border border-black/5" style="background-color: rgb(247, 244, 238);">
+<!-- TOP STATUS BAR (Android/M3 style) -->
+
+<!-- SCROLLABLE MAIN CONTENT AREA -->
+<main class="flex-1 overflow-y-auto no-scrollbar flex flex-col pb-24">
+<!-- 1. TOP HEADER BLOCK (Deep Forest Green, rounded bottom corners) -->
+<section class="text-white pt-5 pb-5 px-5 rounded-b-[28px] shadow-lg relative z-10" style="background-color: rgb(15, 41, 30);">
+  <div class="flex items-center justify-between mb-4">
+    <div class="flex items-center space-x-3">
+      <div class="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs tracking-wider border border-[#D4AF37]/40" style="background: rgba(212,175,55,0.15); color: #E8D38D;">
+        MUBIN
+      </div>
+      <div>
+        <h1 class="text-xl font-bold tracking-wide text-white leading-tight" style="font-family: 'Cinzel', serif;">
+          Zikir Harian
+        </h1>
+        <p class="text-[11px] font-medium text-emerald-200/80 mt-0.5">
+          Ketenangan hati dengan mengingat Allah
+        </p>
+      </div>
+    </div>
+    <div class="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/80 hover:bg-white/20 transition-all cursor-pointer">
+      <span class="material-symbols-outlined text-[18px]">tune</span>
+    </div>
+  </div>
+  <div class="flex items-center space-x-2 overflow-x-auto no-scrollbar py-1 text-xs">
+    <button class="cat-chip flex-shrink-0 px-4 py-1.5 rounded-full font-bold shadow-sm transition-all" id="chipPagi" style="background-color: #D4AF37; color: #0F291E;">
+      Pagi
+    </button>
+    <button class="cat-chip flex-shrink-0 px-4 py-1.5 rounded-full font-medium bg-white/10 hover:bg-white/15 text-white/90 border border-white/10 transition-all" id="chipPetang">
+      Petang
+    </button>
+    <button class="cat-chip flex-shrink-0 px-4 py-1.5 rounded-full font-medium bg-white/10 hover:bg-white/15 text-white/90 border border-white/10 transition-all" id="chipSholat">
+      Setelah Sholat
+    </button>
+  </div>
+</section>
+<!-- 2. QUICK ACCESS CARD: AL-QUR'AN -->
+<section class="px-4 mt-4">
+  <div class="p-4 rounded-2xl bg-white border border-black/5 shadow-sm flex items-center justify-between">
+    <div class="flex items-center space-x-3.5">
+      <div class="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0" style="background: #E8F5E9; color: #1B4D3E;">
+        <span class="material-symbols-outlined text-[24px]">verified</span>
+      </div>
+      <div>
+        <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Progres Harian</span>
+        <h2 class="text-sm font-bold text-gray-900 font-sans leading-snug">15 dari 22 Zikir Terselesaikan</h2>
+        <p class="text-xs text-gray-500 font-sans">Target hari ini hampir tercapai</p>
+      </div>
+    </div>
+    <div class="text-right shrink-0">
+      <span class="text-sm font-bold" style="color: #0F291E;">68%</span>
+    </div>
+  </div>
+</section>
+<!-- 3. DHIKR LIST CONTAINER (Daftar Zikir Pagi) -->
+<section class="px-4 mt-5">
+  <div class="flex items-center justify-between mb-3 px-1">
+    <h2 class="text-base font-bold text-gray-900 tracking-tight">
+      Daftar Zikir Pagi
+    </h2>
+    <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#143A2E]/10 text-[#0F291E]" id="listProgressBadge">1/3 selesai</span>
+  </div>
+  <div class="space-y-3 pb-4" id="dhikrCardsContainer">
+    <article class="dhikr-card bg-white p-4 rounded-2xl border border-emerald-500/40 shadow-sm transition-all">
+      <div class="flex items-start justify-between gap-3 mb-2">
+        <div>
+          <h3 class="text-xs font-bold text-gray-800 font-sans">Doa Memasuki Waktu Pagi</h3>
+          <span class="text-[11px] text-gray-400 font-sans">1x Bacaan</span>
+        </div>
+        <div class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#E8F5E9] text-emerald-800 border border-emerald-200 shrink-0">
+          1/1 Selesai
+        </div>
+      </div>
+      <p class="text-xl text-gray-900 text-right leading-relaxed my-2" dir="rtl" style="font-family: 'Amiri', serif;">
+        أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ
+      </p>
+      <p class="text-xs font-semibold italic mt-1 font-sans" style="color: #0F291E;">
+        "Ashbahnaa wa ashbahal mulku lillaahi walhamdu lillaah..."
+      </p>
+      <p class="text-[11px] text-gray-600 mt-1 font-sans leading-relaxed">
+        Kami telah memasuki waktu pagi dan kerajaan hanya milik Allah, segala puji bagi Allah.
+      </p>
+    </article>
+    <article class="dhikr-card bg-white p-4 rounded-2xl border border-black/5 shadow-sm transition-all">
+      <div class="flex items-start justify-between gap-3 mb-2">
+        <div>
+          <h3 class="text-xs font-bold text-gray-800 font-sans">Ayat Kursi</h3>
+          <span class="text-[11px] text-gray-400 font-sans">QS. Al-Baqarah: 255</span>
+        </div>
+        <div class="px-2 py-0.5 rounded-full text-[11px] font-bold border shrink-0" style="background-color: #FDF7E7; border-color: rgba(212,175,55,0.4); color: #8C6A0B;">
+          0/1 Dibaca
+        </div>
+      </div>
+      <p class="text-xl text-gray-900 text-right leading-relaxed my-2" dir="rtl" style="font-family: 'Amiri', serif;">
+        اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ ۚ لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ
+      </p>
+      <p class="text-xs font-semibold italic mt-1 font-sans" style="color: #0F291E;">
+        "Allahu laa ilaaha illaa huwal hayyul qayyuum, laa ta'khudzuhuu sinatuw wa laa naum..."
+      </p>
+      <p class="text-[11px] text-gray-600 mt-1 font-sans leading-relaxed">
+        Allah, tidak ada Tuhan yang berhak disembah melainkan Dia Yang Hidup kekal lagi terus menerus mengurus makhluk-Nya.
+      </p>
+    </article>
+    <article class="dhikr-card bg-white p-4 rounded-2xl border border-black/5 shadow-sm transition-all">
+      <div class="flex items-start justify-between gap-3 mb-2">
+        <div>
+          <h3 class="text-xs font-bold text-gray-800 font-sans">Sayyidul Istighfar</h3>
+          <span class="text-[11px] text-gray-400 font-sans">Puncak Istighfar</span>
+        </div>
+        <div class="px-2 py-0.5 rounded-full text-[11px] font-bold border shrink-0" style="background-color: #FDF7E7; border-color: rgba(212,175,55,0.4); color: #8C6A0B;">
+          0/1 Dibaca
+        </div>
+      </div>
+      <p class="text-xl text-gray-900 text-right leading-relaxed my-2" dir="rtl" style="font-family: 'Amiri', serif;">
+        اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَٰهَ إِلَّا أَنْتَ، خَلَقْتَنِي وَأَنَا عَبْدُكَ
+      </p>
+      <p class="text-xs font-semibold italic mt-1 font-sans" style="color: #0F291E;">
+        "Allaahumma anta rabbii laa ilaaha illaa anta khalaqtanii wa anaa 'abduka..."
+      </p>
+      <p class="text-[11px] text-gray-600 mt-1 font-sans leading-relaxed">
+        Ya Allah, Engkaulah Rabbku, tiada sesembahan yang haq selain Engkau, Engkaulah yang menciptakanku dan aku hamba-Mu.
+      </p>
+    </article>
+  </div>
+</section>
+</main>
+<!-- 4. FIXED MATERIAL 3 BOTTOM NAVIGATION BAR (5 Tabs) -->
+<nav class="absolute bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-gray-200/80 px-2 py-1.5 flex justify-around items-center z-30 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]"><a class="flex flex-col items-center justify-center flex-1 py-1 text-gray-500 hover:text-gray-900 transition-colors" href="#">
+  <span class="material-symbols-outlined text-[22px]">home</span>
+  <span class="text-[10px] font-medium mt-0.5 font-sans">Beranda</span>
+</a>
+<a class="flex flex-col items-center justify-center flex-1 py-1 text-gray-500 hover:text-gray-900 transition-colors" href="#">
+  <span class="material-symbols-outlined text-[22px]">schedule</span>
+  <span class="text-[10px] font-medium mt-0.5 font-sans">Salat</span>
+</a>
+<a class="flex flex-col items-center justify-center flex-1 py-1 group" href="#">
+  <div class="w-12 h-7 rounded-full flex items-center justify-center shadow-sm" style="background-color: #E8F5E9; color: #0F291E;">
+    <span class="material-symbols-outlined text-[20px]">radio_button_checked</span>
+  </div>
+  <span class="text-[10px] font-bold mt-0.5 font-sans" style="color: #0F291E;">Zikir</span>
+</a>
+<a class="flex flex-col items-center justify-center flex-1 py-1 text-gray-500 hover:text-gray-900 transition-colors" href="#">
+  <span class="material-symbols-outlined text-[22px]">bedtime</span>
+  <span class="text-[10px] font-medium mt-0.5 font-sans">Puasa</span>
+</a>
+<a class="flex flex-col items-center justify-center flex-1 py-1 text-gray-500 hover:text-gray-900 transition-colors" href="#">
+  <span class="material-symbols-outlined text-[22px]">settings</span>
+  <span class="text-[10px] font-medium mt-0.5 font-sans">Pengaturan</span>
+</a></nav>
+</div>
+<!-- INTERACTIVE LOGIC: Category Filter Chips -->
+<script>
+    function setCategory(cat) {
+      const chips = ['chipPagi', 'chipPetang', 'chipSholat', 'chipUmum'];
+      chips.forEach(id => {
+        const el = document.getElementById(id);
+        if (id.toLowerCase().includes(cat)) {
+          el.className = "cat-chip flex-shrink-0 px-4 py-1.5 rounded-full font-bold bg-[#D4AF37] text-[#143A2E] shadow-sm transition-all";
+        } else {
+          el.className = "cat-chip flex-shrink-0 px-4 py-1.5 rounded-full font-medium bg-white/10 hover:bg-white/15 text-white/90 border border-white/10 transition-all";
+        }
+      });
+    }
+  </script>
+
+
+
+
+
+
+</body></html>
