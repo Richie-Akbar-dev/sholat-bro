@@ -186,7 +186,9 @@ internal fun DoaScreenContent(
             item {
                 DoaEmptyState(
                     searchQuery = searchQuery,
-                    modifier = Modifier.padding(horizontal = 16.dp, top = 2.dp)
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 2.dp)
                 )
             }
         } else {

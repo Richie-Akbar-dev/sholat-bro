@@ -386,9 +386,7 @@ private fun DzikirListHero(
                     }
                     DropdownMenu(
                         expanded = quickAccessExpanded,
-                        onDismissRequest = { quickAccessExpanded = false },
-                        shape = RoundedCornerShape(16.dp),
-                        containerColor = DzikirMubinColors.Card
+                        onDismissRequest = { quickAccessExpanded = false }
                     ) {
                         DropdownMenuItem(
                             text = { Text("Al-Qur'an") },
