@@ -7,9 +7,9 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -21,12 +21,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -45,7 +48,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,19 +77,24 @@ private object DoaMubinColors {
     val Canvas = MubinColors.WarmOffWhite
     val Hero = MubinColors.DeepForest
     val Gold = MubinColors.SoftGold
+    val GoldDark = Color(0xFF735C00)
     val Card = MubinColors.SurfaceCard
     val CardBorder = Color(0xFFE9E5DC)
     val TextPrimary = MubinColors.TextPrimary
     val TextSecondary = MubinColors.TextSecondary
-    val HeroTextMuted = Color(0xFFE1E9E3)
-    val GoldSoft = Color(0xFFF4E9C8)
-    val MintSoft = Color(0xFFE8F2EB)
-    val Favorite = Color(0xFFB64B46)
+    val HeroTextMuted = Color(0xFFC5D9D0)
+    val GoldSoft = Color(0xFFFDF1BC)
+    val MintSoft = Color(0xFFC6F4E1)
+    val MintText = Color(0xFF174B3B)
+    val GraySoft = Color(0xFFE8E8E3)
+    val Favorite = Color(0xFFC62828)
+    val DetailSurface = Color(0xFFF4F1EA)
 }
 
 /**
- * Local Kumpulan Doa. Search, categories, favorites, and accordion state stay
- * on-device; this visual migration intentionally does not change DoaData.
+ * Local Kumpulan Doa. Search, category filters, favorites, and accordion state
+ * remain entirely on-device. This layout follows the supplied Calm Premium
+ * reference while retaining the existing DoaData and preference keys.
  */
 @Composable
 fun DoaScreen(onBack: (() -> Unit)? = null) {
@@ -99,8 +106,8 @@ fun DoaScreen(onBack: (() -> Unit)? = null) {
     var searchQuery by remember { mutableStateOf("") }
     val allDoa = remember { DoaData.getAllDoa() }
 
-    // Favorite status is Compose state so a local SharedPreferences mutation
-    // updates only this surface and remains available on the next launch.
+    // Favorite status is Compose state so each local preference mutation is
+    // reflected immediately and persists on the next launch.
     var favoriteIds by remember {
         mutableStateOf(
             allDoa.mapNotNull { item ->
@@ -113,9 +120,7 @@ fun DoaScreen(onBack: (() -> Unit)? = null) {
         allDoa
             .asSequence()
             .filter { item -> selectedCategory == null || item.category == selectedCategory }
-            .filter { item ->
-                searchQuery.isBlank() || item.matchesLocalSearch(searchQuery)
-            }
+            .filter { item -> searchQuery.isBlank() || item.matchesLocalSearch(searchQuery) }
             .map { item -> item.copy(isFavorite = item.id in favoriteIds) }
             .toList()
     }
@@ -140,8 +145,8 @@ fun DoaScreen(onBack: (() -> Unit)? = null) {
 }
 
 /**
- * Stateless visual surface for debug-only previews. Device storage and any
- * production navigation stay in [DoaScreen].
+ * Stateless visual surface for debug-only previews. Storage, navigation, and
+ * any production side effects remain in [DoaScreen].
  */
 @Composable
 internal fun DoaScreenContent(
@@ -155,76 +160,88 @@ internal fun DoaScreenContent(
     onClearSearch: () -> Unit,
     onToggleFavorite: (DoaItem) -> Unit
 ) {
-    Column(
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(DoaMubinColors.Canvas)
+            .background(DoaMubinColors.Canvas),
+        contentPadding = PaddingValues(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        DoaHero(
-            allDoaCount = allDoaCount,
-            searchQuery = searchQuery,
-            onBack = onBack,
-            onSearchQueryChange = onSearchQueryChange,
-            onClearSearch = onClearSearch
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp)
-        ) {
+        item {
+            DoaHeroWithSearch(
+                allDoaCount = allDoaCount,
+                searchQuery = searchQuery,
+                onBack = onBack,
+                onSearchQueryChange = onSearchQueryChange,
+                onClearSearch = onClearSearch
+            )
+        }
+        item {
             DoaCategoryFilters(
                 selectedCategory = selectedCategory,
                 onCategorySelected = onCategorySelected
             )
-
-            Text(
-                text = if (searchQuery.isBlank()) {
-                    "${filteredDoa.size} doa tersedia"
-                } else {
-                    "${filteredDoa.size} hasil untuk “$searchQuery”"
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = DoaMubinColors.TextSecondary,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
-            )
         }
-
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (filteredDoa.isEmpty()) {
-                item {
-                    DoaEmptyState(searchQuery = searchQuery)
-                }
-            } else {
-                items(filteredDoa, key = { it.id }) { item ->
-                    DoaCard(
-                        item = item,
-                        onToggleFavorite = { onToggleFavorite(item) }
-                    )
-                }
+        if (filteredDoa.isEmpty()) {
+            item {
+                DoaEmptyState(
+                    searchQuery = searchQuery,
+                    modifier = Modifier.padding(horizontal = 16.dp, top = 2.dp)
+                )
+            }
+        } else {
+            items(filteredDoa, key = { it.id }) { item ->
+                DoaCard(
+                    item = item,
+                    initiallyExpanded = item.id == filteredDoa.firstOrNull()?.id,
+                    onToggleFavorite = { onToggleFavorite(item) },
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
             }
         }
     }
 }
 
 @Composable
-private fun DoaHero(
+private fun DoaHeroWithSearch(
     allDoaCount: Int,
     searchQuery: String,
     onBack: (() -> Unit)?,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit
 ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            DoaHero(allDoaCount = allDoaCount, onBack = onBack)
+            DoaSearchBar(
+                searchQuery = searchQuery,
+                onSearchQueryChange = onSearchQueryChange,
+                onClearSearch = onClearSearch,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset(y = 25.dp)
+                    .padding(horizontal = 16.dp)
+            )
+        }
+        // The search field intentionally overlaps the forest hero, as in the
+        // reference. This spacer reserves its lower half in the list flow.
+        Spacer(modifier = Modifier.height(42.dp))
+    }
+}
+
+@Composable
+private fun DoaHero(
+    allDoaCount: Int,
+    onBack: (() -> Unit)?
+) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+            .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
             .background(DoaMubinColors.Hero)
     ) {
+        // The supplied production ornament stays confined to this green hero
+        // and deliberately uses the approved restrained opacity.
         Image(
             painter = painterResource(R.drawable.mubin_ornament_pattern),
             contentDescription = null,
@@ -233,96 +250,110 @@ private fun DoaHero(
             alpha = 0.04f,
             modifier = Modifier.matchParentSize()
         )
-
+        Box(
+            modifier = Modifier
+                .size(170.dp)
+                .align(Alignment.TopEnd)
+                .background(DoaMubinColors.Gold.copy(alpha = 0.05f), CircleShape)
+        )
         Column(
-            modifier = Modifier.padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 20.dp)
+            modifier = Modifier.padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 38.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (onBack != null) {
-                    IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+            if (onBack != null) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.12f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ArrowBack,
+                        contentDescription = "Kembali",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.height(40.dp))
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Kumpulan Doa",
+                style = MaterialTheme.typography.headlineMedium,
+                color = DoaMubinColors.Gold,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.3).sp
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "$allDoaCount Doa Terpilih untuk Ketenangan Batin",
+                style = MaterialTheme.typography.bodyMedium,
+                color = DoaMubinColors.HeroTextMuted
+            )
+        }
+    }
+}
+
+@Composable
+private fun DoaSearchBar(
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    onClearSearch: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = DoaMubinColors.Card,
+        shape = RoundedCornerShape(18.dp),
+        shadowElevation = 3.dp
+    ) {
+        TextField(
+            value = searchQuery,
+            onValueChange = onSearchQueryChange,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp),
+            placeholder = {
+                Text(
+                    text = "Cari doa harian, hadis, atau Qur'an...",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DoaMubinColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    tint = DoaMubinColors.TextSecondary
+                )
+            },
+            trailingIcon = {
+                if (searchQuery.isNotBlank()) {
+                    IconButton(onClick = onClearSearch) {
                         Icon(
-                            imageVector = Icons.Default.ArrowBack,
-                            contentDescription = "Kembali",
-                            tint = Color.White
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Hapus pencarian",
+                            tint = DoaMubinColors.TextSecondary
                         )
                     }
-                    Spacer(modifier = Modifier.width(4.dp))
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Zikir & Doa",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = DoaMubinColors.Gold,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.7.sp
-                    )
-                    Text(
-                        text = "Kumpulan Doa",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "$allDoaCount doa terpilih untuk ketenangan batin",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = DoaMubinColors.HeroTextMuted
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(17.dp))
-            Surface(
-                color = DoaMubinColors.Card,
-                shape = RoundedCornerShape(18.dp),
-                shadowElevation = 2.dp
-            ) {
-                TextField(
-                    value = searchQuery,
-                    onValueChange = onSearchQueryChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = {
-                        Text(
-                            text = "Cari doa harian...",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = DoaMubinColors.TextSecondary
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = null,
-                            tint = DoaMubinColors.Hero
-                        )
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotBlank()) {
-                            IconButton(onClick = onClearSearch) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = "Hapus pencarian",
-                                    tint = DoaMubinColors.TextSecondary
-                                )
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(18.dp),
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = DoaMubinColors.TextPrimary),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = DoaMubinColors.Card,
-                        unfocusedContainerColor = DoaMubinColors.Card,
-                        disabledContainerColor = DoaMubinColors.Card,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        disabledIndicatorColor = Color.Transparent,
-                        cursorColor = DoaMubinColors.Hero
-                    )
-                )
-            }
-        }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(18.dp),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = DoaMubinColors.TextPrimary),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = DoaMubinColors.Card,
+                unfocusedContainerColor = DoaMubinColors.Card,
+                disabledContainerColor = DoaMubinColors.Card,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent,
+                cursorColor = DoaMubinColors.Hero
+            )
+        )
     }
 }
 
@@ -365,14 +396,15 @@ private fun DoaCategoryChip(
             .clickable(onClick = onClick),
         color = if (selected) DoaMubinColors.Gold else DoaMubinColors.Card,
         shape = RoundedCornerShape(18.dp),
-        border = androidx.compose.foundation.BorderStroke(
+        border = BorderStroke(
             1.dp,
             if (selected) DoaMubinColors.Gold else DoaMubinColors.CardBorder
-        )
+        ),
+        shadowElevation = if (selected) 1.dp else 0.dp
     ) {
         Text(
             text = label,
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
             style = MaterialTheme.typography.labelSmall,
             color = if (selected) DoaMubinColors.Hero else DoaMubinColors.TextSecondary,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
@@ -382,16 +414,17 @@ private fun DoaCategoryChip(
 }
 
 @Composable
-private fun DoaEmptyState(searchQuery: String) {
+private fun DoaEmptyState(searchQuery: String, modifier: Modifier = Modifier) {
     Card(
+        modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = DoaMubinColors.Card),
-        shape = RoundedCornerShape(20.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DoaMubinColors.CardBorder)
+        shape = RoundedCornerShape(24.dp),
+        border = BorderStroke(1.dp, DoaMubinColors.CardBorder)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp),
+                .padding(26.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Icon(
@@ -425,52 +458,45 @@ private fun DoaEmptyState(searchQuery: String) {
 @Composable
 private fun DoaCard(
     item: DoaItem,
-    onToggleFavorite: () -> Unit
+    initiallyExpanded: Boolean,
+    onToggleFavorite: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    var expanded by remember(item.id) { mutableStateOf(false) }
+    var expanded by remember(item.id) { mutableStateOf(initiallyExpanded) }
 
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
             .clickable { expanded = !expanded },
         colors = CardDefaults.cardColors(containerColor = DoaMubinColors.Card),
-        shape = RoundedCornerShape(20.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DoaMubinColors.CardBorder),
+        shape = RoundedCornerShape(24.dp),
+        border = BorderStroke(1.dp, DoaMubinColors.CardBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+        Column(modifier = Modifier.padding(20.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 DoaCategoryLabel(category = item.category)
                 Spacer(modifier = Modifier.weight(1f))
-                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(38.dp)) {
                     Icon(
                         imageVector = if (item.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                         contentDescription = if (item.isFavorite) "Hapus dari favorit" else "Simpan sebagai favorit",
                         tint = if (item.isFavorite) DoaMubinColors.Favorite else DoaMubinColors.TextSecondary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(9.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = item.title,
                 style = MaterialTheme.typography.titleMedium,
                 color = DoaMubinColors.TextPrimary,
                 fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = item.latin,
-                style = MaterialTheme.typography.bodySmall,
-                color = DoaMubinColors.TextSecondary,
-                fontStyle = FontStyle.Italic,
-                maxLines = if (expanded) Int.MAX_VALUE else 2,
-                overflow = TextOverflow.Ellipsis,
-                lineHeight = 19.sp
             )
 
             AnimatedVisibility(
@@ -478,33 +504,21 @@ private fun DoaCard(
                 enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(160)),
                 exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(120))
             ) {
-                DoaExpandedContent(item = item)
+                DoaExpandedContent(
+                    item = item,
+                    onClose = { expanded = false }
+                )
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp),
-                horizontalArrangement = Arrangement.End
+            AnimatedVisibility(
+                visible = !expanded,
+                enter = fadeIn(animationSpec = tween(160)),
+                exit = fadeOut(animationSpec = tween(120))
             ) {
-                TextButton(onClick = { expanded = !expanded }) {
-                    Text(
-                        text = if (expanded) "Tutup" else "Buka",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = DoaMubinColors.Hero,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Icon(
-                        imageVector = if (expanded) {
-                            Icons.Default.KeyboardArrowUp
-                        } else {
-                            Icons.Default.KeyboardArrowDown
-                        },
-                        contentDescription = null,
-                        tint = DoaMubinColors.Hero,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                DoaCollapsedContent(
+                    item = item,
+                    onOpen = { expanded = true }
+                )
             }
         }
     }
@@ -512,18 +526,21 @@ private fun DoaCard(
 
 @Composable
 private fun DoaCategoryLabel(category: DoaCategory) {
+    val tone = when (category) {
+        DoaCategory.BANGUN_TIDUR, DoaCategory.SHOLAT -> DoaMubinColors.GoldSoft to DoaMubinColors.GoldDark
+        DoaCategory.MASJID, DoaCategory.RUMAH, DoaCategory.PERJALANAN -> DoaMubinColors.MintSoft to DoaMubinColors.MintText
+        DoaCategory.MAKAN -> DoaMubinColors.GraySoft to DoaMubinColors.TextSecondary
+        DoaCategory.HARIAN, DoaCategory.LAINNYA -> DoaMubinColors.GoldSoft.copy(alpha = 0.65f) to DoaMubinColors.GoldDark
+    }
     Surface(
-        color = when (category) {
-            DoaCategory.SHOLAT, DoaCategory.LAINNYA -> DoaMubinColors.GoldSoft
-            else -> DoaMubinColors.MintSoft
-        },
+        color = tone.first,
         shape = RoundedCornerShape(10.dp)
     ) {
         Text(
             text = category.displayName,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             style = MaterialTheme.typography.labelSmall,
-            color = DoaMubinColors.Hero,
+            color = tone.second,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -532,65 +549,175 @@ private fun DoaCategoryLabel(category: DoaCategory) {
 }
 
 @Composable
-private fun DoaExpandedContent(item: DoaItem) {
-    Column(modifier = Modifier.padding(top = 14.dp)) {
-        Surface(
-            color = DoaMubinColors.Canvas,
-            shape = RoundedCornerShape(16.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, DoaMubinColors.Gold.copy(alpha = 0.22f))
+private fun DoaCollapsedContent(
+    item: DoaItem,
+    onOpen: () -> Unit
+) {
+    Spacer(modifier = Modifier.height(5.dp))
+    Text(
+        text = "“${item.latin}”",
+        style = MaterialTheme.typography.bodyMedium,
+        color = DoaMubinColors.TextSecondary,
+        lineHeight = 21.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
+    Spacer(modifier = Modifier.height(14.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            Icon(
+                imageVector = Icons.Default.MenuBook,
+                contentDescription = null,
+                tint = DoaMubinColors.GoldDark,
+                modifier = Modifier.size(17.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = item.arabic,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontFamily = QuranArabicFont,
-                    fontSize = 28.sp,
-                    lineHeight = 44.sp
-                ),
-                color = DoaMubinColors.TextPrimary,
-                textAlign = TextAlign.End,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp)
+                text = "Bacaan & arti",
+                style = MaterialTheme.typography.labelSmall,
+                color = DoaMubinColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
-
-        Spacer(modifier = Modifier.height(14.dp))
-        DoaDetailLabel(label = "Transliterasi")
-        Text(
-            text = item.latin,
-            style = MaterialTheme.typography.bodyMedium,
-            color = DoaMubinColors.Hero,
-            fontStyle = FontStyle.Italic,
-            lineHeight = 23.sp,
-            modifier = Modifier.padding(top = 3.dp)
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        DoaDetailLabel(label = "Arti")
-        Text(
-            text = item.translation,
-            style = MaterialTheme.typography.bodyMedium,
-            color = DoaMubinColors.TextSecondary,
-            lineHeight = 22.sp,
-            modifier = Modifier.padding(top = 3.dp)
+        DoaOpenCloseButton(
+            expanded = false,
+            onClick = onOpen
         )
     }
 }
 
 @Composable
-private fun DoaDetailLabel(label: String) {
-    Text(
-        text = label.uppercase(),
-        style = MaterialTheme.typography.labelSmall,
-        color = DoaMubinColors.Gold,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.7.sp
-    )
+private fun DoaExpandedContent(
+    item: DoaItem,
+    onClose: () -> Unit
+) {
+    Column(modifier = Modifier.padding(top = 16.dp)) {
+        Surface(
+            color = DoaMubinColors.DetailSurface,
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, DoaMubinColors.Gold.copy(alpha = 0.10f))
+        ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .size(92.dp)
+                        .align(Alignment.BottomStart)
+                        .background(DoaMubinColors.Gold.copy(alpha = 0.08f), CircleShape)
+                )
+                Text(
+                    text = item.arabic,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = QuranArabicFont,
+                        fontSize = 28.sp,
+                        lineHeight = 48.sp
+                    ),
+                    color = DoaMubinColors.GoldDark,
+                    textAlign = TextAlign.End,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(19.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(15.dp))
+        Text(
+            text = "“${item.latin}”",
+            style = MaterialTheme.typography.bodyMedium,
+            color = DoaMubinColors.Hero,
+            fontStyle = FontStyle.Italic,
+            fontWeight = FontWeight.Medium,
+            lineHeight = 23.sp
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = "“${item.translation}”",
+            style = MaterialTheme.typography.bodyMedium,
+            color = DoaMubinColors.TextSecondary,
+            lineHeight = 23.sp
+        )
+        Spacer(modifier = Modifier.height(15.dp))
+        Surface(
+            color = DoaMubinColors.DetailSurface,
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MenuBook,
+                        contentDescription = null,
+                        tint = DoaMubinColors.GoldDark,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(7.dp))
+                    Text(
+                        text = "Bacaan & arti",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DoaMubinColors.TextSecondary
+                    )
+                }
+                DoaOpenCloseButton(
+                    expanded = true,
+                    onClick = onClose
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DoaOpenCloseButton(
+    expanded: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick),
+        color = if (expanded) DoaMubinColors.GraySoft else DoaMubinColors.MintSoft,
+        shape = RoundedCornerShape(18.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (expanded) "Tutup" else "Buka",
+                style = MaterialTheme.typography.labelSmall,
+                color = DoaMubinColors.Hero,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.width(3.dp))
+            Icon(
+                imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                contentDescription = null,
+                tint = DoaMubinColors.Hero,
+                modifier = Modifier.size(17.dp)
+            )
+        }
+    }
 }
 
 private fun DoaItem.matchesLocalSearch(query: String): Boolean {
     val normalizedQuery = query.trim().lowercase()
     return title.lowercase().contains(normalizedQuery) ||
+        arabic.contains(query.trim()) ||
         latin.lowercase().contains(normalizedQuery) ||
         translation.lowercase().contains(normalizedQuery)
 }

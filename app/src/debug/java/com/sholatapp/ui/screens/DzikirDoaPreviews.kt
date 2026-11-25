@@ -18,12 +18,12 @@ private val doaPreviewItems = DoaData.getAllDoa()
     .mapIndexed { index, item -> item.copy(isFavorite = index == 0) }
 
 /**
- * Android Studio-only fixture. It calls the stateless content surface and does
- * not start SharedPreferences, ViewModel, GPS, sensor, alarm, audio, or haptic
+ * Android Studio-only fixtures. They call stateless content surfaces and do not
+ * start SharedPreferences, ViewModel, GPS, sensor, alarm, audio, or haptic
  * production behavior.
  */
 @Preview(
-    name = "Zikir & Doa · zikir harian",
+    name = "Zikir & Doa · daftar zikir",
     showBackground = true,
     showSystemUi = true,
     device = DZIKIR_DOA_PREVIEW_DEVICE
@@ -47,16 +47,58 @@ fun DzikirScreenPreviewCalmPremium() {
                 prayerName = "Dzuhur",
                 prayerTime = "11:28"
             ),
+            focusedItem = null,
             countFor = { item -> counts[item.id] ?: 0 },
             onCategorySelected = {},
+            onOpenItem = {},
+            onCloseFocus = {},
             onCount = {},
+            onResetCount = {},
+            onNextItem = {},
+            onPulseHaptic = {},
             onQuranClick = {},
             onDoaClick = {}
         )
     }
 }
 
-/** Debug-only Kumpulan Doa list fixture; favorites remain in-memory only. */
+@Preview(
+    name = "Zikir & Doa · fokus tasbih",
+    showBackground = true,
+    showSystemUi = true,
+    device = DZIKIR_DOA_PREVIEW_DEVICE
+)
+@Composable
+fun DzikirTasbihPreviewCalmPremium() {
+    val focusedItem = dzikirPreviewItems[0]
+    SholatAppTheme {
+        DzikirScreenContent(
+            selectedCategory = DzikirCategory.PAGI,
+            filteredItems = dzikirPreviewItems,
+            totalItemCount = 22,
+            totalCompleted = 15,
+            completedInCategory = 1,
+            afterPrayerWindow = DzikirPrayerWindow(
+                key = "20261006_dhuhr",
+                prayerName = "Dzuhur",
+                prayerTime = "11:28"
+            ),
+            focusedItem = focusedItem,
+            countFor = { item -> if (item.id == focusedItem.id) 33 else 0 },
+            onCategorySelected = {},
+            onOpenItem = {},
+            onCloseFocus = {},
+            onCount = {},
+            onResetCount = {},
+            onNextItem = {},
+            onPulseHaptic = {},
+            onQuranClick = {},
+            onDoaClick = {}
+        )
+    }
+}
+
+/** Debug-only Kumpulan Doa fixture; favorites remain in-memory only. */
 @Preview(
     name = "Zikir & Doa · kumpulan doa",
     showBackground = true,

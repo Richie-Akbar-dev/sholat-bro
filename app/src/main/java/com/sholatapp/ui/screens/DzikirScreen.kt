@@ -4,9 +4,8 @@ import android.content.Context
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,10 +30,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,23 +53,20 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.sholatapp.R
 import com.sholatapp.data.DzikirData
 import com.sholatapp.model.DzikirCategory
 import com.sholatapp.model.DzikirItem
@@ -73,21 +77,27 @@ import kotlinx.coroutines.delay
 private object DzikirMubinColors {
     val Canvas = MubinColors.WarmOffWhite
     val Hero = MubinColors.DeepForest
+    val HeroGlow = Color(0xFF1B4D3E)
     val Gold = MubinColors.SoftGold
+    val GoldSoft = Color(0xFFFDF7E7)
     val Card = MubinColors.SurfaceCard
     val CardBorder = Color(0xFFE9E5DC)
     val TextPrimary = MubinColors.TextPrimary
     val TextSecondary = MubinColors.TextSecondary
-    val HeroTextMuted = Color(0xFFE1E9E3)
-    val GoldSoft = Color(0xFFF4E9C8)
+    val HeroTextMuted = Color(0xFFD5E1DA)
+    val MintSoft = Color(0xFFE8F5E9)
+    val MintBorder = Color(0xFF9BE3CB)
+    val MintText = Color(0xFF11644D)
     val CompleteSurface = Color(0xFFE6F1E9)
     val CompleteText = Color(0xFF2F6D48)
+    val FocusPanel = Color(0xFFF2ECE1)
 }
 
 /**
  * Daily dzikir with an entirely local source of truth. "Setelah Sholat" keeps
  * one progress window per fardhu prayer; the other categories retain their
- * normal daily progress. The visual migration must not change those keys.
+ * normal daily progress. The visual hierarchy follows the supplied list and
+ * tasbih-focus references without changing any storage key or religious text.
  */
 @Composable
 fun DzikirScreen(
@@ -101,10 +111,11 @@ fun DzikirScreen(
     }
     val allDzikir = remember { DzikirData.getAllDzikir() }
     var selectedCategory by remember { mutableStateOf(DzikirCategory.PAGI) }
+    var focusedItemId by rememberSaveable { mutableStateOf<String?>(null) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-    // Keep the active post-prayer slot aligned with the schedule without
-    // requiring a server, an alarm, or a screen relaunch.
+    // Keep the active post-prayer slot aligned with the schedule without a
+    // network request, alarm, or screen relaunch.
     LaunchedEffect(Unit) {
         while (true) {
             delay(30_000)
@@ -139,6 +150,12 @@ fun DzikirScreen(
     val completedInCategory = filteredItems.count { item ->
         (progressMap[item.id] ?: 0) >= item.targetCount
     }
+    val focusedItem = allDzikir.firstOrNull { it.id == focusedItemId }
+
+    fun updateCount(item: DzikirItem, count: Int) {
+        progressMap[item.id] = count.coerceAtLeast(0)
+        preferences.edit().putInt(storageKey(item), count.coerceAtLeast(0)).apply()
+    }
 
     DzikirScreenContent(
         selectedCategory = selectedCategory,
@@ -147,23 +164,38 @@ fun DzikirScreen(
         totalCompleted = totalCompleted,
         completedInCategory = completedInCategory,
         afterPrayerWindow = afterPrayerWindow,
+        focusedItem = focusedItem,
         countFor = { item -> progressMap[item.id] ?: 0 },
-        onCategorySelected = { selectedCategory = it },
-        onCount = { item ->
-            val nextCount = (progressMap[item.id] ?: 0) + 1
-            progressMap[item.id] = nextCount
-            preferences.edit().putInt(storageKey(item), nextCount).apply()
-            triggerDzikirHaptic(context)
+        onCategorySelected = { category ->
+            selectedCategory = category
+            focusedItemId = null
         },
+        onOpenItem = { item -> focusedItemId = item.id },
+        onCloseFocus = { focusedItemId = null },
+        onCount = { item ->
+            val currentCount = progressMap[item.id] ?: 0
+            if (currentCount < item.targetCount) {
+                updateCount(item, currentCount + 1)
+                triggerDzikirHaptic(context)
+            }
+        },
+        onResetCount = { item -> updateCount(item, 0) },
+        onNextItem = { item ->
+            val currentIndex = filteredItems.indexOfFirst { it.id == item.id }
+            if (filteredItems.isNotEmpty()) {
+                focusedItemId = filteredItems[(currentIndex + 1).floorMod(filteredItems.size)].id
+            }
+        },
+        onPulseHaptic = { triggerDzikirHaptic(context) },
         onQuranClick = onQuranClick,
         onDoaClick = onDoaClick
     )
 }
 
 /**
- * Stateless visual surface for the production wrapper and debug-only previews.
- * It deliberately has no SharedPreferences, ViewModel, GPS, alarm, or audio
- * side effect of its own.
+ * Stateless visual surface for production and debug-only previews. It has no
+ * SharedPreferences, ViewModel, GPS, alarm, network, audio, or haptic side
+ * effects: those remain in the [DzikirScreen] wrapper.
  */
 @Composable
 internal fun DzikirScreenContent(
@@ -173,9 +205,61 @@ internal fun DzikirScreenContent(
     totalCompleted: Int,
     completedInCategory: Int,
     afterPrayerWindow: DzikirPrayerWindow,
+    focusedItem: DzikirItem?,
     countFor: (DzikirItem) -> Int,
     onCategorySelected: (DzikirCategory) -> Unit,
+    onOpenItem: (DzikirItem) -> Unit,
+    onCloseFocus: () -> Unit,
     onCount: (DzikirItem) -> Unit,
+    onResetCount: (DzikirItem) -> Unit,
+    onNextItem: (DzikirItem) -> Unit,
+    onPulseHaptic: () -> Unit,
+    onQuranClick: () -> Unit,
+    onDoaClick: () -> Unit
+) {
+    BackHandler(enabled = focusedItem != null, onBack = onCloseFocus)
+
+    if (focusedItem == null) {
+        DzikirListContent(
+            selectedCategory = selectedCategory,
+            filteredItems = filteredItems,
+            totalItemCount = totalItemCount,
+            totalCompleted = totalCompleted,
+            completedInCategory = completedInCategory,
+            afterPrayerWindow = afterPrayerWindow,
+            countFor = countFor,
+            onCategorySelected = onCategorySelected,
+            onOpenItem = onOpenItem,
+            onQuranClick = onQuranClick,
+            onDoaClick = onDoaClick
+        )
+    } else {
+        DzikirFocusContent(
+            selectedCategory = selectedCategory,
+            focusedItem = focusedItem,
+            itemPosition = filteredItems.indexOfFirst { it.id == focusedItem.id } + 1,
+            itemTotal = filteredItems.size,
+            currentCount = countFor(focusedItem),
+            onCategorySelected = onCategorySelected,
+            onCount = { onCount(focusedItem) },
+            onResetCount = { onResetCount(focusedItem) },
+            onNextItem = { onNextItem(focusedItem) },
+            onPulseHaptic = onPulseHaptic
+        )
+    }
+}
+
+@Composable
+private fun DzikirListContent(
+    selectedCategory: DzikirCategory,
+    filteredItems: List<DzikirItem>,
+    totalItemCount: Int,
+    totalCompleted: Int,
+    completedInCategory: Int,
+    afterPrayerWindow: DzikirPrayerWindow,
+    countFor: (DzikirItem) -> Int,
+    onCategorySelected: (DzikirCategory) -> Unit,
+    onOpenItem: (DzikirItem) -> Unit,
     onQuranClick: () -> Unit,
     onDoaClick: () -> Unit
 ) {
@@ -186,10 +270,8 @@ internal fun DzikirScreenContent(
             .fillMaxSize()
             .background(DzikirMubinColors.Canvas)
     ) {
-        DzikirHero(
+        DzikirListHero(
             selectedCategory = selectedCategory,
-            totalCompleted = totalCompleted,
-            totalItemCount = totalItemCount,
             onCategorySelected = onCategorySelected,
             onQuranClick = onQuranClick,
             onDoaClick = onDoaClick
@@ -223,10 +305,10 @@ internal fun DzikirScreenContent(
             }
 
             items(filteredItems, key = { it.id }) { item ->
-                DzikirCard(
+                DzikirListCard(
                     item = item,
                     currentCount = countFor(item),
-                    onCount = { onCount(item) }
+                    onClick = { onOpenItem(item) }
                 )
             }
         }
@@ -234,70 +316,105 @@ internal fun DzikirScreenContent(
 }
 
 @Composable
-private fun DzikirHero(
+private fun DzikirListHero(
     selectedCategory: DzikirCategory,
-    totalCompleted: Int,
-    totalItemCount: Int,
     onCategorySelected: (DzikirCategory) -> Unit,
     onQuranClick: () -> Unit,
     onDoaClick: () -> Unit
 ) {
+    var quickAccessExpanded by remember { mutableStateOf(false) }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
             .background(DzikirMubinColors.Hero)
     ) {
-        Image(
-            painter = painterResource(R.drawable.mubin_ornament_pattern),
-            contentDescription = null,
-            colorFilter = ColorFilter.tint(DzikirMubinColors.Gold),
-            contentScale = ContentScale.Crop,
-            alpha = 0.04f,
-            modifier = Modifier.matchParentSize()
+        // The list reference uses a quiet forest header rather than an ornate
+        // canvas. The restrained glow remains inside the hero only.
+        Box(
+            modifier = Modifier
+                .size(152.dp)
+                .align(Alignment.TopEnd)
+                .background(DzikirMubinColors.HeroGlow.copy(alpha = 0.34f), CircleShape)
         )
 
         Column(
-            modifier = Modifier.padding(start = 20.dp, top = 18.dp, end = 20.dp, bottom = 20.dp)
+            modifier = Modifier.padding(start = 20.dp, top = 17.dp, end = 20.dp, bottom = 20.dp)
         ) {
-            Text(
-                text = "Zikir & Doa",
-                style = MaterialTheme.typography.labelMedium,
-                color = DzikirMubinColors.Gold,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.7.sp
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Zikir Harian",
-                style = MaterialTheme.typography.headlineMedium,
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = "Ketenangan hati dengan mengingat Allah",
-                style = MaterialTheme.typography.bodySmall,
-                color = DzikirMubinColors.HeroTextMuted
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HeroActionChip(
-                    label = "Al-Qur'an",
-                    icon = Icons.Default.MenuBook,
-                    onClick = onQuranClick,
-                    modifier = Modifier.weight(1f)
-                )
-                HeroActionChip(
-                    label = "Kumpulan Doa",
-                    icon = Icons.Default.MenuBook,
-                    onClick = onDoaClick,
-                    modifier = Modifier.weight(1f)
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    color = DzikirMubinColors.Gold.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(11.dp),
+                    border = BorderStroke(1.dp, DzikirMubinColors.Gold.copy(alpha = 0.36f))
+                ) {
+                    Text(
+                        text = "MUBIN",
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DzikirMubinColors.Gold,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.7.sp
+                    )
+                }
+                Spacer(modifier = Modifier.width(9.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "ZIKIR HARIAN",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.6.sp
+                    )
+                    Text(
+                        text = "Ketenangan hati dengan mengingat Allah",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DzikirMubinColors.HeroTextMuted
+                    )
+                }
+                Box {
+                    IconButton(onClick = { quickAccessExpanded = true }) {
+                        Icon(
+                            imageVector = Icons.Default.Tune,
+                            contentDescription = "Akses Al-Qur'an dan kumpulan doa",
+                            tint = Color.White,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = quickAccessExpanded,
+                        onDismissRequest = { quickAccessExpanded = false },
+                        shape = RoundedCornerShape(16.dp),
+                        containerColor = DzikirMubinColors.Card
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Al-Qur'an") },
+                            leadingIcon = {
+                                Icon(Icons.Default.MenuBook, contentDescription = null)
+                            },
+                            onClick = {
+                                quickAccessExpanded = false
+                                onQuranClick()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Kumpulan Doa") },
+                            leadingIcon = {
+                                Icon(Icons.Default.MenuBook, contentDescription = null)
+                            },
+                            onClick = {
+                                quickAccessExpanded = false
+                                onDoaClick()
+                            }
+                        )
+                    }
+                }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(15.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -312,52 +429,6 @@ private fun DzikirHero(
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = "$totalCompleted dari $totalItemCount zikir selesai hari ini",
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.78f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun HeroActionChip(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
-        color = Color.White.copy(alpha = 0.10f),
-        shape = RoundedCornerShape(14.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = DzikirMubinColors.Gold,
-                modifier = Modifier.size(17.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
@@ -368,20 +439,27 @@ private fun DzikirCategoryChip(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val label = when (category) {
+        DzikirCategory.PAGI -> "Pagi"
+        DzikirCategory.PETANG -> "Petang"
+        DzikirCategory.SETELAH_SHOLAT -> "Setelah Sholat"
+        DzikirCategory.UMUM -> "Umum"
+    }
+
     Surface(
         modifier = Modifier
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
-        color = if (selected) DzikirMubinColors.Gold else Color.White.copy(alpha = 0.10f),
+        color = if (selected) DzikirMubinColors.Gold else Color.White.copy(alpha = 0.11f),
         shape = RoundedCornerShape(18.dp),
-        border = androidx.compose.foundation.BorderStroke(
+        border = BorderStroke(
             1.dp,
-            if (selected) DzikirMubinColors.Gold else Color.White.copy(alpha = 0.14f)
+            if (selected) DzikirMubinColors.Gold else Color.White.copy(alpha = 0.16f)
         )
     ) {
         Text(
-            text = category.displayName,
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+            text = label,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
             style = MaterialTheme.typography.labelSmall,
             color = if (selected) DzikirMubinColors.Hero else Color.White,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
@@ -396,59 +474,62 @@ private fun DzikirProgressCard(
     total: Int,
     progress: Float
 ) {
+    val encouragement = when {
+        total == 0 -> "Belum ada target untuk hari ini"
+        progress >= 0.75f -> "Target hari ini hampir tercapai"
+        progress > 0f -> "Lanjutkan secara bertahap"
+        else -> "Mulai sesuai kemampuan hari ini"
+    }
     Card(
         colors = CardDefaults.cardColors(containerColor = DzikirMubinColors.Card),
         shape = RoundedCornerShape(20.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DzikirMubinColors.CardBorder),
+        border = BorderStroke(1.dp, DzikirMubinColors.CardBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(DzikirMubinColors.GoldSoft),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = null,
-                        tint = DzikirMubinColors.Hero,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Progres harian",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = DzikirMubinColors.TextSecondary
-                    )
-                    Text(
-                        text = "$completed dari $total zikir terselesaikan",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = DzikirMubinColors.TextPrimary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                Text(
-                    text = "${(progress.coerceIn(0f, 1f) * 100).toInt()}%",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = DzikirMubinColors.Hero,
-                    fontWeight = FontWeight.Bold
+        Row(
+            modifier = Modifier.padding(17.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(DzikirMubinColors.MintSoft),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CheckCircle,
+                    contentDescription = null,
+                    tint = DzikirMubinColors.MintText,
+                    modifier = Modifier.size(22.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(14.dp))
-            LinearProgressIndicator(
-                progress = { progress.coerceIn(0f, 1f) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(7.dp)
-                    .clip(RoundedCornerShape(8.dp)),
-                color = DzikirMubinColors.Gold,
-                trackColor = DzikirMubinColors.GoldSoft,
-                strokeCap = StrokeCap.Round
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "PROGRES HARIAN",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DzikirMubinColors.MintText,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.55.sp
+                )
+                Text(
+                    text = "$completed dari $total Zikir Terselesaikan",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = DzikirMubinColors.TextPrimary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = encouragement,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DzikirMubinColors.TextSecondary
+                )
+            }
+            Text(
+                text = "${(progress.coerceIn(0f, 1f) * 100).toInt()}%",
+                style = MaterialTheme.typography.titleSmall,
+                color = DzikirMubinColors.Hero,
+                fontWeight = FontWeight.Bold
             )
         }
     }
@@ -457,21 +538,21 @@ private fun DzikirProgressCard(
 @Composable
 private fun AfterPrayerWindowCard(afterPrayerWindow: DzikirPrayerWindow) {
     Surface(
-        color = DzikirMubinColors.GoldSoft.copy(alpha = 0.72f),
+        color = DzikirMubinColors.GoldSoft,
         shape = RoundedCornerShape(16.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DzikirMubinColors.Gold.copy(alpha = 0.30f))
+        border = BorderStroke(1.dp, DzikirMubinColors.Gold.copy(alpha = 0.34f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 15.dp, vertical = 13.dp),
+            modifier = Modifier.padding(horizontal = 15.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = Icons.Default.TouchApp,
                 contentDescription = null,
                 tint = DzikirMubinColors.Hero,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(20.dp)
             )
-            Spacer(modifier = Modifier.width(11.dp))
+            Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Slot setelah ${afterPrayerWindow.prayerName}",
@@ -500,7 +581,7 @@ private fun DzikirListHeading(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = category.displayName,
+            text = "Daftar ${category.displayName}",
             style = MaterialTheme.typography.titleMedium,
             color = DzikirMubinColors.TextPrimary,
             fontWeight = FontWeight.SemiBold,
@@ -512,7 +593,7 @@ private fun DzikirListHeading(
         ) {
             Text(
                 text = "$completed/$total selesai",
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.labelSmall,
                 color = DzikirMubinColors.Hero,
                 fontWeight = FontWeight.SemiBold,
@@ -523,94 +604,102 @@ private fun DzikirListHeading(
 }
 
 @Composable
-private fun DzikirCard(
+private fun DzikirListCard(
     item: DzikirItem,
     currentCount: Int,
-    onCount: () -> Unit
+    onClick: () -> Unit
 ) {
-    val isCompleted = currentCount >= item.targetCount
-    val progress = if (item.targetCount > 0) {
+    val completed = currentCount >= item.targetCount
+    val progress = if (item.targetCount == 0) 0f else {
         currentCount.toFloat() / item.targetCount.toFloat()
-    } else {
-        0f
     }.coerceIn(0f, 1f)
-    val containerColor by animateColorAsState(
-        targetValue = if (isCompleted) DzikirMubinColors.CompleteSurface else DzikirMubinColors.Card,
-        animationSpec = tween(220),
-        label = "dzikirCardColor"
-    )
+    val statusText = if (completed) {
+        "$currentCount/${item.targetCount} Selesai"
+    } else {
+        "$currentCount/${item.targetCount} Dibaca"
+    }
 
     Card(
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        shape = RoundedCornerShape(20.dp),
-        border = androidx.compose.foundation.BorderStroke(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(17.dp))
+            .clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = DzikirMubinColors.Card),
+        shape = RoundedCornerShape(17.dp),
+        border = BorderStroke(
             1.dp,
-            if (isCompleted) DzikirMubinColors.CompleteText.copy(alpha = 0.24f) else DzikirMubinColors.CardBorder
+            if (completed) DzikirMubinColors.MintBorder else DzikirMubinColors.CardBorder
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+        Column(modifier = Modifier.padding(17.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Target ${item.targetCount}×",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isCompleted) DzikirMubinColors.CompleteText else DzikirMubinColors.TextSecondary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(7.dp))
-                    Text(
-                        text = item.arabic,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontFamily = QuranArabicFont,
-                            fontSize = 28.sp,
-                            lineHeight = 44.sp
-                        ),
+                        text = item.latin,
+                        style = MaterialTheme.typography.titleSmall,
                         color = DzikirMubinColors.TextPrimary,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.fillMaxWidth()
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Target ${item.targetCount}× bacaan",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DzikirMubinColors.TextSecondary
                     )
                 }
-
-                Spacer(modifier = Modifier.width(14.dp))
-                DzikirCounter(
-                    currentCount = currentCount,
-                    targetCount = item.targetCount,
-                    completed = isCompleted,
-                    onCount = onCount
-                )
+                Spacer(modifier = Modifier.width(10.dp))
+                DzikirStatusChip(completed = completed, text = statusText)
             }
 
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = item.latin,
-                style = MaterialTheme.typography.bodyMedium,
-                color = DzikirMubinColors.Hero,
-                fontWeight = FontWeight.Medium,
-                fontStyle = FontStyle.Italic,
-                lineHeight = 22.sp
+                text = item.arabic,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontFamily = QuranArabicFont,
+                    fontSize = 24.sp,
+                    lineHeight = 38.sp
+                ),
+                color = DzikirMubinColors.TextPrimary,
+                textAlign = TextAlign.End,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth()
             )
-            Spacer(modifier = Modifier.height(5.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = item.latin,
+                style = MaterialTheme.typography.bodySmall,
+                color = DzikirMubinColors.Hero,
+                fontStyle = FontStyle.Italic,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 19.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = item.translation,
                 style = MaterialTheme.typography.bodySmall,
                 color = DzikirMubinColors.TextSecondary,
-                lineHeight = 19.sp
+                lineHeight = 19.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(13.dp))
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(5.dp)
-                    .clip(RoundedCornerShape(8.dp)),
-                color = if (isCompleted) DzikirMubinColors.CompleteText else DzikirMubinColors.Gold,
-                trackColor = if (isCompleted) {
-                    DzikirMubinColors.CompleteText.copy(alpha = 0.15f)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(4.dp)),
+                color = if (completed) DzikirMubinColors.CompleteText else DzikirMubinColors.Gold,
+                trackColor = if (completed) {
+                    DzikirMubinColors.CompleteSurface
                 } else {
                     DzikirMubinColors.GoldSoft
                 },
@@ -621,52 +710,483 @@ private fun DzikirCard(
 }
 
 @Composable
-private fun DzikirCounter(
-    currentCount: Int,
-    targetCount: Int,
-    completed: Boolean,
-    onCount: () -> Unit
-) {
-    val counterColor by animateColorAsState(
-        targetValue = if (completed) DzikirMubinColors.CompleteText else DzikirMubinColors.Hero,
-        animationSpec = tween(220),
-        label = "dzikirCounterColor"
-    )
+private fun DzikirStatusChip(completed: Boolean, text: String) {
+    Surface(
+        color = if (completed) DzikirMubinColors.MintSoft else DzikirMubinColors.GoldSoft,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(
+            1.dp,
+            if (completed) DzikirMubinColors.MintBorder else DzikirMubinColors.Gold.copy(alpha = 0.38f)
+        )
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = if (completed) DzikirMubinColors.MintText else Color(0xFF8C6A0B),
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+    }
+}
 
+@Composable
+private fun DzikirFocusContent(
+    selectedCategory: DzikirCategory,
+    focusedItem: DzikirItem,
+    itemPosition: Int,
+    itemTotal: Int,
+    currentCount: Int,
+    onCategorySelected: (DzikirCategory) -> Unit,
+    onCount: () -> Unit,
+    onResetCount: () -> Unit,
+    onNextItem: () -> Unit,
+    onPulseHaptic: () -> Unit
+) {
+    val completed = currentCount >= focusedItem.targetCount
+    val progress = if (focusedItem.targetCount == 0) 0f else {
+        currentCount.toFloat() / focusedItem.targetCount.toFloat()
+    }.coerceIn(0f, 1f)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DzikirMubinColors.Canvas)
+    ) {
+        DzikirFocusHero(
+            selectedCategory = selectedCategory,
+            onCategorySelected = onCategorySelected,
+            onPulseHaptic = onPulseHaptic,
+            onResetCount = onResetCount
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                DzikirFocusInfoCard(
+                    item = focusedItem,
+                    itemPosition = itemPosition.coerceAtLeast(1),
+                    itemTotal = itemTotal,
+                    currentCount = currentCount
+                )
+            }
+            item {
+                DzikirFocusCounter(
+                    currentCount = currentCount,
+                    targetCount = focusedItem.targetCount,
+                    progress = progress,
+                    completed = completed,
+                    onCount = onCount
+                )
+            }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    FocusActionButton(
+                        text = "Dzikir Selanjutnya",
+                        icon = Icons.Default.SkipNext,
+                        onClick = onNextItem,
+                        modifier = Modifier.weight(1f)
+                    )
+                    FocusActionButton(
+                        text = "Ulangi Hitungan",
+                        icon = Icons.Default.Refresh,
+                        onClick = onResetCount,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+            item {
+                Surface(
+                    color = DzikirMubinColors.FocusPanel,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, DzikirMubinColors.Gold.copy(alpha = 0.26f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(DzikirMubinColors.Gold.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MenuBook,
+                                contentDescription = null,
+                                tint = Color(0xFF9E7A0D),
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Ruang Zikir",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = DzikirMubinColors.Hero,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Hitungan tersimpan otomatis di perangkat ini.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DzikirMubinColors.TextSecondary,
+                                lineHeight = 19.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DzikirFocusHero(
+    selectedCategory: DzikirCategory,
+    onCategorySelected: (DzikirCategory) -> Unit,
+    onPulseHaptic: () -> Unit,
+    onResetCount: () -> Unit
+) {
     Box(
         modifier = Modifier
-            .size(66.dp)
-            .clip(CircleShape)
-            .background(if (completed) DzikirMubinColors.CompleteSurface else DzikirMubinColors.GoldSoft)
-            .border(2.dp, counterColor.copy(alpha = 0.50f), CircleShape)
-            .clickable(enabled = !completed, onClick = onCount),
-        contentAlignment = Alignment.Center
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+            .background(DzikirMubinColors.Hero)
     ) {
-        if (completed) {
-            Icon(
-                imageVector = Icons.Default.CheckCircle,
-                contentDescription = "Dzikir selesai",
-                tint = counterColor,
-                modifier = Modifier.size(30.dp)
-            )
-        } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier
+                .size(152.dp)
+                .align(Alignment.TopEnd)
+                .background(DzikirMubinColors.HeroGlow.copy(alpha = 0.34f), CircleShape)
+        )
+        Column(
+            modifier = Modifier.padding(start = 20.dp, top = 17.dp, end = 20.dp, bottom = 20.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    color = DzikirMubinColors.Gold.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(11.dp),
+                    border = BorderStroke(1.dp, DzikirMubinColors.Gold.copy(alpha = 0.36f))
+                ) {
+                    Text(
+                        text = "MUBIN",
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DzikirMubinColors.Gold,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.7.sp
+                    )
+                }
+                Spacer(modifier = Modifier.width(9.dp))
                 Text(
-                    text = currentCount.toString(),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = counterColor,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
+                    text = "Zikir Harian",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White.copy(alpha = 0.86f),
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
                 )
+                HeaderRoundIcon(
+                    image = Icons.Default.Vibration,
+                    contentDescription = "Uji getar counter",
+                    onClick = onPulseHaptic
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                HeaderRoundIcon(
+                    image = Icons.Default.Refresh,
+                    contentDescription = "Ulangi hitungan dzikir ini",
+                    onClick = onResetCount
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "DZIKIR & TASBIH",
+                style = MaterialTheme.typography.headlineSmall,
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.65.sp
+            )
+            Text(
+                text = "Menenangkan hati dan menyempurnakan hari dengan mengingat-Nya",
+                style = MaterialTheme.typography.bodySmall,
+                color = DzikirMubinColors.HeroTextMuted,
+                lineHeight = 18.sp
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DzikirCategory.entries.forEach { category ->
+                    DzikirCategoryChip(
+                        category = category,
+                        selected = category == selectedCategory,
+                        onClick = { onCategorySelected(category) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeaderRoundIcon(
+    image: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        color = Color.White.copy(alpha = 0.10f),
+        shape = CircleShape
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = image,
+                contentDescription = contentDescription,
+                tint = Color.White.copy(alpha = 0.88f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun DzikirFocusInfoCard(
+    item: DzikirItem,
+    itemPosition: Int,
+    itemTotal: Int,
+    currentCount: Int
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = DzikirMubinColors.Card),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, DzikirMubinColors.CardBorder),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Surface(
+                    color = DzikirMubinColors.MintSoft,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, DzikirMubinColors.MintBorder.copy(alpha = 0.60f))
+                ) {
+                    Text(
+                        text = "Dzikir ke-$itemPosition dari $itemTotal",
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DzikirMubinColors.MintText,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
                 Text(
-                    text = "/$targetCount",
+                    text = "✦ Target: ${item.targetCount}×",
                     style = MaterialTheme.typography.labelSmall,
                     color = DzikirMubinColors.TextSecondary,
-                    maxLines = 1
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                )
+            }
+            Spacer(modifier = Modifier.height(15.dp))
+            Text(
+                text = item.arabic,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontFamily = QuranArabicFont,
+                    fontSize = 29.sp,
+                    lineHeight = 47.sp
+                ),
+                color = DzikirMubinColors.TextPrimary,
+                textAlign = TextAlign.Center,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(7.dp))
+            Text(
+                text = "“${item.latin}”",
+                style = MaterialTheme.typography.bodySmall,
+                color = DzikirMubinColors.Hero,
+                fontStyle = FontStyle.Italic,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = item.translation,
+                style = MaterialTheme.typography.bodySmall,
+                color = DzikirMubinColors.TextSecondary,
+                lineHeight = 19.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (currentCount > 0) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "$currentCount dari ${item.targetCount} hitungan tersimpan",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DzikirMubinColors.MintText,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
         }
     }
+}
+
+@Composable
+private fun DzikirFocusCounter(
+    currentCount: Int,
+    targetCount: Int,
+    progress: Float,
+    completed: Boolean,
+    onCount: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier.size(220.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.size(220.dp),
+                color = DzikirMubinColors.Gold,
+                trackColor = Color(0xFFE6E2D8),
+                strokeWidth = 9.dp,
+                strokeCap = StrokeCap.Round
+            )
+            Surface(
+                modifier = Modifier
+                    .size(172.dp)
+                    .clip(CircleShape)
+                    .clickable(enabled = !completed, onClick = onCount),
+                color = DzikirMubinColors.Card,
+                shape = CircleShape,
+                border = BorderStroke(2.dp, DzikirMubinColors.Gold.copy(alpha = 0.30f)),
+                shadowElevation = 5.dp
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = "HITUNGAN",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DzikirMubinColors.TextSecondary,
+                        letterSpacing = 0.9.sp
+                    )
+                    Text(
+                        text = currentCount.toString(),
+                        style = MaterialTheme.typography.displayMedium,
+                        color = DzikirMubinColors.Hero,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = if (completed) Icons.Default.CheckCircle else Icons.Default.TouchApp,
+                            contentDescription = null,
+                            tint = DzikirMubinColors.Gold,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (completed) {
+                                "Selesai ($currentCount / $targetCount)"
+                            } else {
+                                "$currentCount / $targetCount"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DzikirMubinColors.Gold,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(13.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Default.TouchApp,
+                contentDescription = null,
+                tint = DzikirMubinColors.Hero,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = if (completed) "Target dzikir telah selesai" else "Ketuk lingkaran untuk menghitung",
+                style = MaterialTheme.typography.bodySmall,
+                color = DzikirMubinColors.TextSecondary
+            )
+        }
+    }
+}
+
+@Composable
+private fun FocusActionButton(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(13.dp))
+            .clickable(onClick = onClick),
+        color = DzikirMubinColors.Card,
+        shape = RoundedCornerShape(13.dp),
+        border = BorderStroke(1.dp, DzikirMubinColors.CardBorder),
+        shadowElevation = 1.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = DzikirMubinColors.Hero,
+                modifier = Modifier.size(17.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                color = DzikirMubinColors.TextPrimary,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+private fun Int.floorMod(modulus: Int): Int {
+    if (modulus == 0) return 0
+    val remainder = this % modulus
+    return if (remainder < 0) remainder + modulus else remainder
 }
 
 private fun triggerDzikirHaptic(context: Context) {
