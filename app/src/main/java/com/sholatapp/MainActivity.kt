@@ -13,9 +13,9 @@ import androidx.activity.viewModels
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -27,8 +27,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.sholatapp.azan.AzanPlayer
 import com.sholatapp.ui.theme.MubinColors
@@ -38,10 +42,15 @@ import com.sholatapp.widget.PrayerWidgetReceiver
 import com.sholatapp.viewmodel.PrayerViewModel
 import kotlinx.coroutines.delay
 
-enum class AppTab(val label: String, val icon: ImageVector) {
+enum class AppTab(
+    val label: String,
+    val icon: ImageVector,
+    /** Compact copy keeps all five destinations readable on narrow phones. */
+    val navigationLabel: String = label
+) {
     BERANDA("Beranda", Icons.Default.Home),
     SALAT("Salat", Icons.Default.AccessTime),
-    ZIKIR_DOA("Zikir & Doa", Icons.Default.MenuBook),
+    ZIKIR_DOA("Zikir & Doa", Icons.Default.MenuBook, navigationLabel = "Zikir"),
     PUASA("Puasa", Icons.Default.Brightness3),
     PENGATURAN("Pengaturan", Icons.Default.Settings)
 }
@@ -344,52 +353,104 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/**
+ * Shared five-destination shell. The compact active pill mirrors the reviewed
+ * Mubin navigation while the outer cell remains a comfortable, full-width tap
+ * target on narrow devices.
+ */
 @Composable
-private fun BottomNavBar(selectedTab: AppTab, onTabSelected: (AppTab) -> Unit) {
+internal fun BottomNavBar(selectedTab: AppTab, onTabSelected: (AppTab) -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = MubinColors.SurfaceCard,
-        shadowElevation = 8.dp
+        color = MubinColors.WarmOffWhite.copy(alpha = 0.98f),
+        contentColor = MubinColors.TextPrimary,
+        border = BorderStroke(1.dp, MubinColors.Divider),
+        shadowElevation = 10.dp,
+        tonalElevation = 0.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(top = 6.dp, bottom = 4.dp),
+                .padding(horizontal = 2.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             AppTab.entries.forEach { tab ->
                 val isSelected = tab == selectedTab
                 val tint by animateColorAsState(
                     targetValue = if (isSelected) MubinColors.DeepForest else MubinColors.TextSecondary,
-                    label = "tabTint"
+                    animationSpec = tween(180),
+                    label = "navigationTint${tab.name}"
                 )
-                val bgColor by animateColorAsState(
-                    targetValue = if (isSelected) MubinColors.SoftGold.copy(alpha = 0.16f) else Color.Transparent,
-                    label = "tabBg"
+                val containerColor by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MubinColors.DeepForest.copy(alpha = 0.11f)
+                    } else {
+                        Color.Transparent
+                    },
+                    animationSpec = tween(180),
+                    label = "navigationContainer${tab.name}"
                 )
+                val borderColor by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MubinColors.DeepForest.copy(alpha = 0.24f)
+                    } else {
+                        Color.Transparent
+                    },
+                    animationSpec = tween(180),
+                    label = "navigationBorder${tab.name}"
+                )
+
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(bgColor)
-                        .clickable { onTabSelected(tab) }
-                        .padding(vertical = 6.dp)
+                        .heightIn(min = 52.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = tab.label
+                        }
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.Tab,
+                            onClick = { onTabSelected(tab) }
+                        )
+                        .padding(vertical = 3.dp)
                 ) {
-                    Icon(
-                        tab.icon,
-                        contentDescription = tab.label,
-                        tint = tint,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        tab.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = tint,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                    )
+                    Surface(
+                        color = containerColor,
+                        contentColor = tint,
+                        shape = RoundedCornerShape(14.dp),
+                        border = if (isSelected) BorderStroke(1.dp, borderColor) else null,
+                        shadowElevation = 0.dp,
+                        tonalElevation = 0.dp
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = null,
+                                tint = tint,
+                                modifier = Modifier.size(21.dp)
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = tab.navigationLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    lineHeight = 14.sp,
+                                    letterSpacing = 0.sp
+                                ),
+                                color = tint,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                softWrap = false
+                            )
+                        }
+                    }
                 }
             }
         }
