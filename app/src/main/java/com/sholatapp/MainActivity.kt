@@ -197,6 +197,7 @@ class MainActivity : ComponentActivity() {
                                         onToggleDnd = { viewModel.toggleDnd(it) },
                                         onRefreshLocation = ::refreshLocationWithPermission,
                                         onTimeZoneChange = { viewModel.setTimeZoneOverride(it) },
+                                        userName = userName,
                                         context = this@MainActivity,
                                         onResetDzikir = {
                                             val reset = DzikirProgressStore.resetActive(
