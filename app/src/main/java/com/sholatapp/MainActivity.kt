@@ -187,7 +187,8 @@ class MainActivity : ComponentActivity() {
                                     )
                                     AppTab.PUASA -> PuasaScreen(
                                         viewModel = viewModel,
-                                        onRefreshLocation = ::refreshLocationWithPermission
+                                        onRefreshLocation = ::refreshLocationWithPermission,
+                                        onDoaClick = { showDoa = true }
                                     )
                                     AppTab.PENGATURAN -> SettingsScreen(
                                         uiState = uiState,
