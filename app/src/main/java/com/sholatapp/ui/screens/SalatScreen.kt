@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LocationOff
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
@@ -86,14 +87,14 @@ private object SalatColors {
     val Gold = MubinColors.SoftGold
     val GoldLight = Color(0xFFF2DB8D)
     val TextOnDark = Color(0xFFF9FAF8)
-    val TextMuted = Color(0xFFC2CBC5)
-    val Card = Color(0xFF17382B)
-    val CardMuted = Color(0xFF204535)
+    val TextMuted = Color(0xFFC7DBD1)
+    val Card = MubinColors.HeroSurface
+    val CardMuted = MubinColors.HeroSurfaceMuted
     val CardBorder = MubinColors.SoftGold.copy(alpha = 0.24f)
     val InactiveBorder = Color.White.copy(alpha = 0.12f)
 }
 
-private data class SalatDayOption(
+internal data class SalatDayOption(
     val offset: Int,
     val startOfDayMillis: Long,
     val dayLabel: String,
@@ -178,6 +179,7 @@ internal fun SalatScreenContent(
                 SalatHeroHeader(
                     locationAddress = uiState.locationAddress,
                     dayOptions = dayOptions,
+                    selectedDay = selectedDay,
                     selectedOffset = selectedOffset,
                     onSelected = { selectedOffset = it }
                 )
@@ -231,6 +233,7 @@ internal fun SalatScreenContent(
 private fun SalatHeroHeader(
     locationAddress: String,
     dayOptions: List<SalatDayOption>,
+    selectedDay: SalatDayOption,
     selectedOffset: Int,
     onSelected: (Int) -> Unit
 ) {
@@ -279,26 +282,56 @@ private fun SalatHeroHeader(
                 )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "Jadwal Salat",
-                style = MaterialTheme.typography.headlineMedium,
+                text = "JADWAL SALAT",
+                style = MaterialTheme.typography.titleLarge,
                 color = SalatColors.Gold,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 20.dp)
+                letterSpacing = 1.2.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+            )
+            Text(
+                text = selectedDay.fullLabel,
+                style = MaterialTheme.typography.labelMedium,
+                color = SalatColors.TextMuted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 3.dp)
             )
             Spacer(modifier = Modifier.height(14.dp))
 
-            LazyRow(
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                itemsIndexed(dayOptions, key = { _, item -> item.startOfDayMillis }) { index, day ->
-                    SalatDateChip(
-                        option = day,
-                        selected = index == selectedOffset,
-                        onClick = { onSelected(index) }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(SalatColors.HeroSurface.copy(alpha = 0.86f))
+                    .border(
+                        width = 1.dp,
+                        color = SalatColors.InactiveBorder,
+                        shape = RoundedCornerShape(18.dp)
                     )
+            ) {
+                LazyRow(
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 6.dp,
+                        vertical = 6.dp
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    itemsIndexed(dayOptions, key = { _, item -> item.startOfDayMillis }) { index, day ->
+                        SalatDateChip(
+                            option = day,
+                            selected = index == selectedOffset,
+                            onClick = { onSelected(index) }
+                        )
+                    }
                 }
             }
         }
@@ -312,41 +345,46 @@ private fun SalatDateChip(
     onClick: () -> Unit
 ) {
     val container by animateColorAsState(
-        targetValue = if (selected) SalatColors.Gold else Color.White.copy(alpha = 0.08f),
+        targetValue = if (selected) SalatColors.CardMuted else Color.Transparent,
         animationSpec = tween(180),
         label = "salatDateContainer"
     )
-    val content by animateColorAsState(
-        targetValue = if (selected) SalatColors.Background else SalatColors.TextOnDark,
+    val dayColor by animateColorAsState(
+        targetValue = if (selected) SalatColors.Gold else SalatColors.TextMuted,
         animationSpec = tween(180),
-        label = "salatDateContent"
+        label = "salatDateDayColor"
+    )
+    val dateColor by animateColorAsState(
+        targetValue = if (selected) SalatColors.TextOnDark else SalatColors.TextOnDark.copy(alpha = 0.86f),
+        animationSpec = tween(180),
+        label = "salatDateDateColor"
     )
 
     Column(
         modifier = Modifier
-            .widthIn(min = 52.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .widthIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
             .background(container)
             .border(
                 width = 1.dp,
-                color = if (selected) SalatColors.Gold else SalatColors.InactiveBorder,
-                shape = RoundedCornerShape(16.dp)
+                color = if (selected) SalatColors.Gold.copy(alpha = 0.68f) else Color.Transparent,
+                shape = RoundedCornerShape(14.dp)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 9.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = if (option.offset == 0) "Hari ini" else option.dayLabel,
+            text = option.dayLabel,
             style = MaterialTheme.typography.labelSmall,
-            color = content,
+            color = dayColor,
             maxLines = 1
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = option.dateLabel,
             style = MaterialTheme.typography.titleSmall,
-            color = content,
+            color = dateColor,
             fontWeight = FontWeight.Bold,
             maxLines = 1
         )
@@ -407,19 +445,31 @@ private fun SalatClockPanel(
                         softWrap = false
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = formatCountdown(countdownSeconds),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = SalatColors.Gold,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                    Text(
-                        text = "menuju adzan",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SalatColors.TextMuted
-                    )
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = SalatColors.CardMuted),
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            SalatColors.Gold.copy(alpha = 0.30f)
+                        ),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+                            Text(
+                                text = formatCountdown(countdownSeconds),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = SalatColors.Gold,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Text(
+                                text = "menuju adzan",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SalatColors.TextMuted
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -500,16 +550,47 @@ private fun PrayerTimeScheduleRow(
                 )
             } else {
                 Box(
-                    modifier = Modifier
-                        .size(11.dp)
-                        .clip(CircleShape)
-                        .background(if (isNext) SalatColors.Gold else Color.Transparent)
-                        .border(
-                            width = 1.dp,
-                            color = if (isNext) SalatColors.Gold else SalatColors.TextMuted.copy(alpha = 0.7f),
-                            shape = CircleShape
+                    modifier = Modifier.size(20.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isChecked) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                                .background(SalatColors.Gold)
+                                .border(
+                                    width = 1.dp,
+                                    color = SalatColors.GoldLight,
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Sudah dicatat",
+                                tint = SalatColors.Background,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(11.dp)
+                                .clip(CircleShape)
+                                .background(if (isNext) SalatColors.Gold else Color.Transparent)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isNext) {
+                                        SalatColors.Gold
+                                    } else {
+                                        SalatColors.TextMuted.copy(alpha = 0.7f)
+                                    },
+                                    shape = CircleShape
+                                )
                         )
-                )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.width(12.dp))
@@ -771,8 +852,12 @@ private fun SalatAnalogClock(
     }
 }
 
-private fun buildSalatWeek(timeZone: TimeZone): List<SalatDayOption> {
+internal fun buildSalatWeek(
+    timeZone: TimeZone,
+    nowMillis: Long = System.currentTimeMillis()
+): List<SalatDayOption> {
     val start = Calendar.getInstance(timeZone).apply {
+        timeInMillis = nowMillis
         set(Calendar.HOUR_OF_DAY, 0)
         set(Calendar.MINUTE, 0)
         set(Calendar.SECOND, 0)
@@ -801,7 +886,7 @@ private fun isSubuhWindow(schedule: PrayerSchedule): Boolean {
     return now in schedule.fajr.totalSeconds until schedule.sunrise.totalSeconds
 }
 
-private fun formatCountdown(seconds: Int): String {
+internal fun formatCountdown(seconds: Int): String {
     val safeSeconds = seconds.coerceAtLeast(0)
     return String.format(
         "%02d:%02d:%02d",

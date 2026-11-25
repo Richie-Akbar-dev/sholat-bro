@@ -35,7 +35,8 @@ import com.sholatapp.viewmodel.UiState
 import java.util.Calendar
 
 /**
- * Light theme colors for Home Screen (Namaz Vakti style)
+ * Screen-local extensions of the approved Mubin palette. The semantic state
+ * colors stay muted so prayer data, rather than decoration, remains primary.
  */
 private object HomeLightColors {
     val Background = MubinColors.WarmOffWhite
@@ -43,17 +44,21 @@ private object HomeLightColors {
     val HeroGreen = MubinColors.DeepForest
     val HeroGreenDark = MubinColors.HeroSurface
     val Gold = MubinColors.SoftGold
-    val GoldLight = Color(0xFFF4E9C8)
+    val GoldSoft = Color(0xFFFFF5D8)
+    val GoldSoftBorder = Color(0xFFEADAA7)
     val TextPrimary = MubinColors.TextPrimary
     val TextSecondary = MubinColors.TextSecondary
     val TextTertiary = Color(0xFF87918B)
-    val TextOnHero = Color(0xFFFFFFFF)
+    val TextOnHero = Color.White
+    val HeroTextMuted = Color(0xFFC7DBD1)
     val TextGold = MubinColors.SoftGold
     val Divider = MubinColors.Divider
     val CardBorder = Color(0xFFE9E5DC)
-    val ActiveIndicator = MubinColors.DeepForest
     val PassedText = Color(0xFF87918B)
-    val CheckGreen = Color(0xFF3F8B61)
+    val CheckGreen = Color(0xFF27734E)
+    val CheckGreenSoft = Color(0xFFE8F4EC)
+    val ErrorSoft = Color(0xFFF9DEDC)
+    val Error = Color(0xFFB3261E)
 }
 
 /** The dashboard photograph is intentionally a quiet decorative layer. */
@@ -185,9 +190,13 @@ internal fun HomeScreenContent(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = Color(0xFFFEE2E2)
+                            containerColor = HomeLightColors.ErrorSoft
                         ),
-                        shape = RoundedCornerShape(16.dp)
+                        shape = RoundedCornerShape(16.dp),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            HomeLightColors.Error.copy(alpha = 0.18f)
+                        )
                     ) {
                         Row(
                             modifier = Modifier.padding(16.dp),
@@ -196,14 +205,14 @@ internal fun HomeScreenContent(
                             Icon(
                                 Icons.Default.Warning,
                                 null,
-                                tint = Color(0xFFDC2626),
+                                tint = HomeLightColors.Error,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 uiState.errorMessage!!,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFF991B1B)
+                                color = HomeLightColors.Error
                             )
                         }
                     }
@@ -228,12 +237,7 @@ private fun HomeHeaderSection(
     onSettingsClick: () -> Unit
 ) {
     val today = Calendar.getInstance(timeZone ?: java.util.TimeZone.getDefault())
-    val dayNames = arrayOf("Ahad", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu")
-    val monthNames = arrayOf(
-        "Januari", "Februari", "Maret", "April", "Mei", "Juni",
-        "Juli", "Agustus", "September", "Oktober", "November", "Desember"
-    )
-    val dateStr = "${dayNames[today.get(Calendar.DAY_OF_WEEK) - 1]}, ${today.get(Calendar.DAY_OF_MONTH)} ${monthNames[today.get(Calendar.MONTH)]}"
+    val dateStr = formatHomeDate(today)
     val greeting = greetingFor(currentTimeStr, today)
 
     Box(
@@ -268,7 +272,7 @@ private fun HomeHeaderSection(
                 Text(
                     text = locationAddress,
                     style = MaterialTheme.typography.labelMedium,
-                    color = HomeLightColors.TextOnHero.copy(alpha = 0.82f),
+                    color = HomeLightColors.HeroTextMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -288,7 +292,7 @@ private fun HomeHeaderSection(
                         Icon(
                             Icons.Default.Refresh,
                             contentDescription = "Perbarui lokasi",
-                            tint = HomeLightColors.TextOnHero.copy(alpha = 0.78f),
+                            tint = HomeLightColors.HeroTextMuted,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -297,7 +301,7 @@ private fun HomeHeaderSection(
                     Icon(
                         Icons.Default.History,
                         contentDescription = "Riwayat notifikasi",
-                        tint = HomeLightColors.TextOnHero.copy(alpha = 0.78f),
+                        tint = HomeLightColors.HeroTextMuted,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -305,7 +309,7 @@ private fun HomeHeaderSection(
                     Icon(
                         Icons.Default.Settings,
                         contentDescription = "Pengaturan",
-                        tint = HomeLightColors.TextOnHero.copy(alpha = 0.78f),
+                        tint = HomeLightColors.HeroTextMuted,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -321,7 +325,7 @@ private fun HomeHeaderSection(
             Text(
                 text = "$greeting,",
                 style = MaterialTheme.typography.titleMedium,
-                color = HomeLightColors.TextOnHero.copy(alpha = 0.82f)
+                color = HomeLightColors.HeroTextMuted
             )
             Text(
                 text = if (userName.isNotBlank()) userName else "Muslim",
@@ -333,7 +337,17 @@ private fun HomeHeaderSection(
     }
 }
 
-private fun greetingFor(currentTimeStr: String, calendar: Calendar): String {
+internal fun formatHomeDate(calendar: Calendar): String {
+    val dayNames = arrayOf("Ahad", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu")
+    val monthNames = arrayOf(
+        "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+        "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+    )
+    return "${dayNames[calendar.get(Calendar.DAY_OF_WEEK) - 1]}, " +
+        "${calendar.get(Calendar.DAY_OF_MONTH)} ${monthNames[calendar.get(Calendar.MONTH)]}"
+}
+
+internal fun greetingFor(currentTimeStr: String, calendar: Calendar): String {
     val hour = currentTimeStr.substringBefore(":").toIntOrNull()
         ?: calendar.get(Calendar.HOUR_OF_DAY)
     return when (hour) {
@@ -363,6 +377,7 @@ private fun SpiritualQuoteSection(mahfudzot: com.sholatapp.data.Mahfudzot) {
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = HomeLightColors.Surface),
             shape = RoundedCornerShape(20.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, HomeLightColors.CardBorder),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
@@ -405,6 +420,10 @@ private fun NextPrayerHeroCard(
             containerColor = HomeLightColors.HeroGreen
         ),
         shape = RoundedCornerShape(20.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            HomeLightColors.Gold.copy(alpha = 0.26f)
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
@@ -423,9 +442,9 @@ private fun NextPrayerHeroCard(
                     .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // "Sholat berikutnya" label
+                // "Salat berikutnya" label
                 Text(
-                    text = "Sholat Berikutnya",
+                    text = "Salat berikutnya",
                     style = MaterialTheme.typography.labelLarge,
                     color = HomeLightColors.TextOnHero.copy(alpha = 0.8f),
                     letterSpacing = 1.sp
@@ -495,7 +514,11 @@ private fun CountdownUnit(value: Int) {
         colors = CardDefaults.cardColors(
             containerColor = HomeLightColors.HeroGreenDark
         ),
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            Color.White.copy(alpha = 0.12f)
+        )
     ) {
         Box(
             contentAlignment = Alignment.Center,
@@ -528,7 +551,7 @@ private fun PrayerTimesGrid(
             .clickable { onSalatClick() }
     ) {
         Text(
-            text = "Jadwal Sholat Hari Ini",
+            text = "Jadwal Salat hari ini",
             style = MaterialTheme.typography.titleMedium,
             color = HomeLightColors.TextPrimary,
             fontWeight = FontWeight.SemiBold
@@ -618,27 +641,33 @@ private fun PrayerTimeCard(
     modifier: Modifier = Modifier
 ) {
     val bgColor = when {
-        isChecked -> Color(0xFFDCFCE7)
+        isChecked -> HomeLightColors.CheckGreenSoft
         isNext -> HomeLightColors.HeroGreen
         else -> HomeLightColors.Surface
     }
     val nameColor = when {
-        isChecked -> Color(0xFF166534)
+        isChecked -> HomeLightColors.CheckGreen
         isNext -> HomeLightColors.TextOnHero
         isPassed -> HomeLightColors.PassedText
         else -> HomeLightColors.TextPrimary
     }
     val timeColor = when {
-        isChecked -> Color(0xFF166534)
+        isChecked -> HomeLightColors.CheckGreen
         isNext -> HomeLightColors.Gold
         isPassed -> HomeLightColors.PassedText
         else -> HomeLightColors.TextSecondary
+    }
+    val borderColor = when {
+        isChecked -> HomeLightColors.CheckGreen.copy(alpha = 0.26f)
+        isNext -> HomeLightColors.Gold.copy(alpha = 0.58f)
+        else -> HomeLightColors.CardBorder
     }
 
     Card(
         modifier = modifier,
         colors = CardDefaults.cardColors(containerColor = bgColor),
         shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, borderColor),
         elevation = if (isNext) CardDefaults.cardElevation(2.dp) else CardDefaults.cardElevation(0.dp)
     ) {
         Column(
@@ -651,14 +680,14 @@ private fun PrayerTimeCard(
                     Icon(
                         Icons.Default.WbSunny,
                         contentDescription = null,
-                        tint = if (isPassed) HomeLightColors.PassedText else Color(0xFFF59E0B),
+                        tint = if (isPassed) HomeLightColors.PassedText else HomeLightColors.Gold,
                         modifier = Modifier.size(16.dp)
                     )
                 } else if (isChecked) {
                     Icon(
                         Icons.Default.CheckCircle,
                         contentDescription = null,
-                        tint = Color(0xFF22C55E),
+                        tint = HomeLightColors.CheckGreen,
                         modifier = Modifier.size(16.dp)
                     )
                 } else if (isNext) {
@@ -754,6 +783,7 @@ private fun QuickActionItem(
         modifier = modifier.clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = HomeLightColors.Surface),
         shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, HomeLightColors.CardBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
@@ -766,7 +796,12 @@ private fun QuickActionItem(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(HomeLightColors.GoldLight),
+                    .background(HomeLightColors.GoldSoft)
+                    .border(
+                        width = 1.dp,
+                        color = HomeLightColors.GoldSoftBorder,
+                        shape = RoundedCornerShape(14.dp)
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -813,7 +848,7 @@ private fun PrayerTrackingSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Pelacakan Sholat",
+                text = "Pelacakan Salat",
                 style = MaterialTheme.typography.titleMedium,
                 color = HomeLightColors.TextPrimary,
                 fontWeight = FontWeight.SemiBold
@@ -846,6 +881,7 @@ private fun PrayerTrackingSection(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = HomeLightColors.Surface),
             shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, HomeLightColors.CardBorder),
             elevation = CardDefaults.cardElevation(0.dp)
         ) {
             prayers.forEachIndexed { index, prayer ->
