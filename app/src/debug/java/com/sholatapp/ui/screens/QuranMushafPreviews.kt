@@ -3,6 +3,7 @@ package com.sholatapp.ui.screens
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.sholatapp.data.QuranMetadata
+import com.sholatapp.data.QuranReadingProgress
 import com.sholatapp.data.QuranVerse
 import com.sholatapp.data.TilawahAyahRef
 import com.sholatapp.data.TilawahProgressInfo
@@ -82,10 +83,16 @@ fun QuranBrowserPreviewCalmPremium() {
     SholatAppTheme {
         QuranBrowserContent(
             allSurahs = allSurahs,
+            filteredSurahs = allSurahs,
             dailyJuz = 1,
             todaySurahs = allSurahs.take(2),
+            searchQuery = "",
+            lastReading = QuranReadingProgress(surahNumber = 2, verseNumber = 5),
             onBack = {},
-            onSelectSurah = {}
+            onSearchQueryChange = {},
+            onClearSearch = {},
+            onSelectSurah = {},
+            onContinueReading = { _, _ -> }
         )
     }
 }

@@ -22,12 +22,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -36,12 +39,17 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,10 +68,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sholatapp.data.QuranLocalData
 import com.sholatapp.data.QuranMetadata
+import com.sholatapp.data.QuranReadingProgress
+import com.sholatapp.data.QuranReadingProgressStore
 import com.sholatapp.data.QuranVerse
 import com.sholatapp.model.SurahInfo
 import com.sholatapp.ui.theme.MubinColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.withContext
 import java.text.NumberFormat
 import java.util.Locale
@@ -103,8 +116,23 @@ fun QuranScreen(
     val dailyJuz = remember { QuranMetadata.getDailyJuz() }
     val todaySurahs = remember(dailyJuz) { QuranMetadata.getSurahsInJuz(dailyJuz) }
     var selectedSurahNumber by rememberSaveable { mutableStateOf<Int?>(null) }
+    var selectedVerseNumber by rememberSaveable { mutableStateOf(1) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var lastReading by remember(context) {
+        mutableStateOf(QuranReadingProgressStore.getLastRead(context))
+    }
+    val filteredSurahs = remember(allSurahs, searchQuery) {
+        filterQuranSurahs(allSurahs, searchQuery)
+    }
     val selectedSurah = selectedSurahNumber?.let { number ->
         allSurahs.firstOrNull { it.number == number }
+    }
+
+    fun openSurah(surah: SurahInfo, verseNumber: Int) {
+        val safeVerse = verseNumber.coerceIn(1, surah.ayahCount)
+        selectedSurahNumber = surah.number
+        selectedVerseNumber = safeVerse
+        lastReading = QuranReadingProgressStore.record(context, surah.number, safeVerse)
     }
 
     BackHandler(enabled = selectedSurah != null) {
@@ -114,16 +142,30 @@ fun QuranScreen(
     if (selectedSurah == null) {
         QuranBrowserContent(
             allSurahs = allSurahs,
+            filteredSurahs = filteredSurahs,
             dailyJuz = dailyJuz,
             todaySurahs = todaySurahs,
+            searchQuery = searchQuery,
+            lastReading = lastReading,
             onBack = onBack,
-            onSelectSurah = { selectedSurahNumber = it.number }
+            onSearchQueryChange = { searchQuery = it },
+            onClearSearch = { searchQuery = "" },
+            onSelectSurah = { openSurah(it, verseNumber = 1) },
+            onContinueReading = { surah, verseNumber -> openSurah(surah, verseNumber) }
         )
     } else {
         QuranSurahReader(
             context = context,
             surah = selectedSurah,
-            onBack = { selectedSurahNumber = null }
+            resumeVerseNumber = selectedVerseNumber,
+            onBack = { selectedSurahNumber = null },
+            onReadingPositionChanged = { verseNumber ->
+                lastReading = QuranReadingProgressStore.record(
+                    context = context,
+                    surahNumber = selectedSurah.number,
+                    verseNumber = verseNumber
+                )
+            }
         )
     }
 }
@@ -132,11 +174,19 @@ fun QuranScreen(
 @Composable
 internal fun QuranBrowserContent(
     allSurahs: List<SurahInfo>,
+    filteredSurahs: List<SurahInfo>,
     dailyJuz: Int,
     todaySurahs: List<SurahInfo>,
+    searchQuery: String,
+    lastReading: QuranReadingProgress?,
     onBack: () -> Unit,
-    onSelectSurah: (SurahInfo) -> Unit
+    onSearchQueryChange: (String) -> Unit,
+    onClearSearch: () -> Unit,
+    onSelectSurah: (SurahInfo) -> Unit,
+    onContinueReading: (SurahInfo, Int) -> Unit
 ) {
+    val continueSurah = resolveQuranContinueSurah(allSurahs, lastReading)
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -145,7 +195,10 @@ internal fun QuranBrowserContent(
         QuranCatalogHero(
             surahCount = allSurahs.size,
             ayahCount = allSurahs.sumOf { it.ayahCount },
-            onBack = onBack
+            searchQuery = searchQuery,
+            onBack = onBack,
+            onSearchQueryChange = onSearchQueryChange,
+            onClearSearch = onClearSearch
         )
 
         LazyColumn(
@@ -153,6 +206,15 @@ internal fun QuranBrowserContent(
             contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (continueSurah != null && lastReading != null) {
+                item {
+                    QuranContinueReadingCard(
+                        surah = continueSurah,
+                        verseNumber = lastReading.verseNumber,
+                        onClick = { onContinueReading(continueSurah, lastReading.verseNumber) }
+                    )
+                }
+            }
             item {
                 QuranDailyJuzCard(
                     dailyJuz = dailyJuz,
@@ -175,18 +237,24 @@ internal fun QuranBrowserContent(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Urutan Mushaf",
+                        text = quranSearchResultLabel(searchQuery, filteredSurahs.size),
                         style = MaterialTheme.typography.labelMedium,
                         color = QuranMubinColors.TextSecondary
                     )
                 }
             }
-            items(allSurahs, key = { it.number }) { surah ->
-                QuranSurahRow(
-                    surah = surah,
-                    highlighted = todaySurahs.any { it.number == surah.number },
-                    onClick = { onSelectSurah(surah) }
-                )
+            if (filteredSurahs.isEmpty()) {
+                item {
+                    QuranSearchEmptyState(searchQuery = searchQuery)
+                }
+            } else {
+                items(filteredSurahs, key = { it.number }) { surah ->
+                    QuranSurahRow(
+                        surah = surah,
+                        highlighted = todaySurahs.any { it.number == surah.number },
+                        onClick = { onSelectSurah(surah) }
+                    )
+                }
             }
             item {
                 Text(
@@ -207,7 +275,10 @@ internal fun QuranBrowserContent(
 private fun QuranCatalogHero(
     surahCount: Int,
     ayahCount: Int,
-    onBack: () -> Unit
+    searchQuery: String,
+    onBack: () -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onClearSearch: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -221,7 +292,9 @@ private fun QuranCatalogHero(
                     .matchParentSize()
                     .padding(start = 188.dp, top = 2.dp)
             )
-            Column(modifier = Modifier.padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 18.dp)) {
+            Column(
+                modifier = Modifier.padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 16.dp)
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(
                         modifier = Modifier.size(38.dp),
@@ -254,8 +327,75 @@ private fun QuranCatalogHero(
                         )
                     }
                 }
+                Spacer(modifier = Modifier.height(16.dp))
+                QuranCatalogSearchField(
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = onSearchQueryChange,
+                    onClearSearch = onClearSearch
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun QuranCatalogSearchField(
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    onClearSearch: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = QuranMubinColors.Card,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))
+    ) {
+        TextField(
+            value = searchQuery,
+            onValueChange = onSearchQueryChange,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+            placeholder = {
+                Text(
+                    text = "Cari nama atau nomor surah",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = QuranMubinColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    tint = QuranMubinColors.TextSecondary
+                )
+            },
+            trailingIcon = {
+                if (searchQuery.isNotBlank()) {
+                    IconButton(onClick = onClearSearch) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Hapus pencarian",
+                            tint = QuranMubinColors.TextSecondary
+                        )
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = QuranMubinColors.TextPrimary),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = QuranMubinColors.Card,
+                unfocusedContainerColor = QuranMubinColors.Card,
+                disabledContainerColor = QuranMubinColors.Card,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent,
+                cursorColor = QuranMubinColors.Hero
+            )
+        )
     }
 }
 
@@ -318,6 +458,113 @@ private fun QuranDailyJuzCard(
                     fontWeight = FontWeight.Bold
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun QuranContinueReadingCard(
+    surah: SurahInfo,
+    verseNumber: Int,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = QuranMubinColors.Hero),
+        border = BorderStroke(1.dp, QuranMubinColors.Gold.copy(alpha = 0.42f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                modifier = Modifier.size(46.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = Color.White.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.MenuBook,
+                        contentDescription = null,
+                        tint = QuranMubinColors.Gold,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(13.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Lanjutkan membaca",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = QuranMubinColors.HeroTextMuted
+                )
+                Text(
+                    text = surah.nameIndonesian,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+                Text(
+                    text = quranReadingProgressLabel(surah, verseNumber),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = QuranMubinColors.Gold,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = "Lanjutkan ${surah.nameIndonesian}",
+                tint = QuranMubinColors.Gold,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuranSearchEmptyState(searchQuery: String) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = QuranMubinColors.Card),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, QuranMubinColors.CardBorder)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = Icons.Default.Search,
+                contentDescription = null,
+                tint = QuranMubinColors.Gold,
+                modifier = Modifier.size(28.dp)
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Surah belum ditemukan",
+                style = MaterialTheme.typography.titleSmall,
+                color = QuranMubinColors.TextPrimary,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Coba nama atau nomor lain untuk “$searchQuery”.",
+                style = MaterialTheme.typography.bodySmall,
+                color = QuranMubinColors.TextSecondary,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
@@ -418,9 +665,12 @@ private fun QuranNumberBadge(number: Int, highlighted: Boolean) {
 private fun QuranSurahReader(
     context: Context,
     surah: SurahInfo,
-    onBack: () -> Unit
+    resumeVerseNumber: Int,
+    onBack: () -> Unit,
+    onReadingPositionChanged: (Int) -> Unit
 ) {
     val verses by produceState<List<QuranVerse>?>(initialValue = null, key1 = surah.number) {
+        // A selected surah is parsed from the bundled asset off the main thread.
         value = withContext(Dispatchers.IO) {
             runCatching { QuranLocalData.getSurah(context, surah.number) }.getOrDefault(emptyList())
         }
@@ -429,7 +679,9 @@ private fun QuranSurahReader(
     QuranReaderContent(
         surah = surah,
         verses = verses,
-        onBack = onBack
+        onBack = onBack,
+        resumeVerseNumber = resumeVerseNumber,
+        onReadingPositionChanged = onReadingPositionChanged
     )
 }
 
@@ -438,8 +690,38 @@ private fun QuranSurahReader(
 internal fun QuranReaderContent(
     surah: SurahInfo,
     verses: List<QuranVerse>?,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    resumeVerseNumber: Int = 1,
+    onReadingPositionChanged: (Int) -> Unit = {}
 ) {
+    val listState = rememberLazyListState()
+    var hasAppliedResumePoint by remember(surah.number, resumeVerseNumber) {
+        mutableStateOf(false)
+    }
+    val latestOnReadingPositionChanged by rememberUpdatedState(onReadingPositionChanged)
+
+    LaunchedEffect(surah.number, verses, resumeVerseNumber) {
+        val loadedVerses = verses ?: return@LaunchedEffect
+        val resumeIndex = loadedVerses.indexOfFirst { it.number == resumeVerseNumber }
+        if (resumeIndex > 0) {
+            listState.scrollToItem(resumeIndex)
+        }
+        hasAppliedResumePoint = true
+    }
+
+    LaunchedEffect(surah.number, verses, hasAppliedResumePoint) {
+        val loadedVerses = verses ?: return@LaunchedEffect
+        if (loadedVerses.isEmpty() || !hasAppliedResumePoint) return@LaunchedEffect
+        snapshotFlow {
+            loadedVerses.getOrNull(listState.firstVisibleItemIndex)?.number
+        }
+            .filterNotNull()
+            .distinctUntilChanged()
+            .collect { verseNumber ->
+                latestOnReadingPositionChanged(verseNumber)
+            }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -458,6 +740,7 @@ internal fun QuranReaderContent(
             }
             else -> {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -728,3 +1011,36 @@ internal fun quranCatalogSubtitle(surahCount: Int, ayahCount: Int): String {
     val formattedAyahCount = NumberFormat.getIntegerInstance(Locale("id", "ID")).format(ayahCount)
     return "$surahCount Surah · $formattedAyahCount Ayat"
 }
+
+/** Filters only the in-memory 114-surah catalog; no asset or network read occurs here. */
+internal fun filterQuranSurahs(
+    allSurahs: List<SurahInfo>,
+    query: String
+): List<SurahInfo> {
+    val trimmedQuery = query.trim()
+    if (trimmedQuery.isEmpty()) return allSurahs
+
+    val foldedQuery = trimmedQuery.lowercase(Locale.ROOT)
+    val requestedNumber = foldedQuery.toIntOrNull()
+    return allSurahs.filter { surah ->
+        surah.number == requestedNumber ||
+            surah.nameIndonesian.lowercase(Locale.ROOT).contains(foldedQuery) ||
+            surah.nameArabic.contains(trimmedQuery)
+    }
+}
+
+internal fun resolveQuranContinueSurah(
+    allSurahs: List<SurahInfo>,
+    progress: QuranReadingProgress?
+): SurahInfo? {
+    if (progress == null) return null
+    return allSurahs.firstOrNull { surah ->
+        surah.number == progress.surahNumber && progress.verseNumber in 1..surah.ayahCount
+    }
+}
+
+internal fun quranSearchResultLabel(searchQuery: String, resultCount: Int): String =
+    if (searchQuery.isBlank()) "Urutan Mushaf" else "$resultCount hasil"
+
+internal fun quranReadingProgressLabel(surah: SurahInfo, verseNumber: Int): String =
+    "Ayat $verseNumber dari ${surah.ayahCount}"
