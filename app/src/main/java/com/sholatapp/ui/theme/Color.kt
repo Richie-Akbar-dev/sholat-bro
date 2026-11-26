@@ -1,6 +1,23 @@
 package com.sholatapp.ui.theme
 import androidx.compose.ui.graphics.Color
 
+/**
+ * Approved Calm Premium Utility tokens for Mubin surfaces added or redesigned
+ * after the design-system adoption. Legacy [DarkColors] remains available while
+ * screens are aligned page by page.
+ */
+object MubinColors {
+    val DeepForest = Color(0xFF0F291E)
+    val SoftGold = Color(0xFFD4AF37)
+    val WarmOffWhite = Color(0xFFF4F1EA)
+    val SurfaceCard = Color(0xFFFFFFFF)
+    val TextPrimary = Color(0xFF111815)
+    val TextSecondary = Color(0xFF5C6661)
+    val HeroSurface = Color(0xFF17382B)
+    val HeroSurfaceMuted = Color(0xFF204535)
+    val Divider = Color(0xFFE5E2DA)
+}
+
 // Islamic Dark Theme - Deep green with gold accents
 object DarkColors {
     // Background colors

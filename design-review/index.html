@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Review Desain Sholat Bro</title>
+  <style>
+    :root {
+      --ink: #07140f;
+      --forest: #0a1a0a;
+      --green: #143d30;
+      --green-2: #1b4d3e;
+      --line: #2a6b52;
+      --gold: #d4af37;
+      --gold-light: #ffe18a;
+      --muted: #a5d6a7;
+      --paper: #f5eedc;
+      --paper-ink: #20362e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: #fff;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background:
+        radial-gradient(circle at 8% 0%, rgba(212,175,55,.12), transparent 27rem),
+        linear-gradient(135deg, #06120d 0%, #10261d 55%, #07140f 100%);
+      min-height: 100vh;
+    }
+    .page { width: min(1180px, calc(100% - 32px)); margin: 0 auto; padding: 38px 0 56px; }
+    .eyebrow { color: var(--gold); font-size: 12px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
+    h1 { margin: 8px 0 10px; font-size: clamp(28px, 5vw, 46px); line-height: 1.08; }
+    .lead { max-width: 760px; color: #d5e6d8; line-height: 1.65; margin: 0; }
+    .notice { margin-top: 20px; padding: 12px 15px; color: var(--gold-light); font-size: 14px; background: rgba(212,175,55,.1); border: 1px solid rgba(212,175,55,.32); border-radius: 14px; }
+    .section { margin-top: 42px; }
+    .section-title { display: flex; gap: 10px; align-items: baseline; margin: 0 0 14px; font-size: 21px; }
+    .section-title span { color: var(--gold); font-size: 13px; font-weight: 800; letter-spacing: .08em; }
+    .widgets { display: grid; grid-template-columns: minmax(330px, 1.65fr) minmax(225px, 1fr); gap: 22px; align-items: stretch; }
+    .widget-caption { margin: 0 0 9px; color: #c7d9cb; font-size: 13px; }
+    .widget-one {
+      display: grid; grid-template-columns: .93fr 1.25fr; min-height: 204px; gap: 14px;
+      padding: 16px; overflow: hidden; background: var(--green-2); border: 1px solid var(--line); border-radius: 25px;
+      box-shadow: 0 18px 32px rgba(0,0,0,.26);
+    }
+    .clock {
+      width: min(100%, 168px); aspect-ratio: 1; align-self: center; justify-self: center; position: relative;
+      border: 3px solid #b49335; border-radius: 50%; background: #143d30;
+      box-shadow: inset 0 0 0 7px rgba(212,175,55,.07);
+    }
+    .tick { position: absolute; left: 50%; top: 7px; width: 2px; height: 13px; background: #d7ddd8; transform-origin: 50% 73px; }
+    .tick:nth-child(2) { transform: rotate(90deg); } .tick:nth-child(3) { transform: rotate(180deg); } .tick:nth-child(4) { transform: rotate(270deg); }
+    .hand { position: absolute; left: 50%; bottom: 50%; border-radius: 50px; transform-origin: 50% 100%; }
+    .hour { width: 5px; height: 43px; margin-left: -2.5px; background: white; transform: rotate(25deg); }
+    .minute { width: 3px; height: 62px; margin-left: -1.5px; background: white; transform: rotate(124deg); }
+    .prayer-hand { width: 4px; height: 69px; margin-left: -2px; background: var(--gold); transform: rotate(53deg); box-shadow: 0 0 8px rgba(212,175,55,.7); }
+    .clock-center { position: absolute; left: calc(50% - 7px); top: calc(50% - 7px); width: 14px; height: 14px; background: var(--gold); border: 3px solid var(--green); border-radius: 50%; }
+    .widget-one-right { min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+    .label { color: #bbd1bf; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; }
+    .prayer-pill { margin-top: 7px; padding: 10px 12px; background: #143d30; border: 1px solid #2a6b52; border-radius: 14px; }
+    .prayer-pill strong { display: block; color: var(--gold); font-family: Georgia, serif; font-size: 18px; }
+    .prayer-pill time { display: block; margin-top: 2px; color: var(--gold-light); font-size: 27px; font-weight: 750; }
+    .quote { margin-top: 11px; min-height: 44px; color: #fff; font-family: Georgia, "Times New Roman", serif; font-size: 15px; line-height: 1.32; }
+    .quote small { display: block; margin-top: 4px; color: #d4d4c8; font-family: Inter, sans-serif; font-size: 11px; font-style: italic; }
+    .transparent-stage { min-height: 224px; padding: 17px; overflow: hidden; position: relative; border-radius: 25px; background: linear-gradient(142deg, #b4c5b8 0%, #5b7564 32%, #d0c2a1 32%, #8aa6a5 61%, #354e55 61%, #b6a98b 100%); box-shadow: 0 18px 32px rgba(0,0,0,.28); }
+    .transparent-stage::before { content: ""; position: absolute; inset: 0; background: linear-gradient(120deg, rgba(7,20,15,.1), rgba(255,255,255,.08)); }
+    .transparent-widget { position: relative; height: 100%; display: grid; place-items: center; text-align: center; text-shadow: 0 2px 6px rgba(0,0,0,.86); }
+    .ring { width: 157px; height: 157px; display: grid; place-items: center; position: relative; border-radius: 50%; background: conic-gradient(var(--gold) 0deg 242deg, rgba(255,255,255,.54) 242deg 248deg, rgba(255,255,255,.16) 248deg 360deg); }
+    .ring::before { content: ""; width: 143px; height: 143px; border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 1px rgba(255,255,255,.52); }
+    .countdown { position: absolute; display: flex; flex-direction: column; align-items: center; }
+    .countdown strong { font-size: 27px; letter-spacing: .02em; } .countdown span { color: #fff5c4; font-weight: 750; font-size: 14px; }
+    .transparent-note { position: absolute; right: 12px; bottom: 10px; margin: 0; color: white; font-size: 10px; opacity: .9; text-shadow: 0 2px 4px #000; }
+    .reader-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+    .phone { min-height: 610px; overflow: hidden; position: relative; border: 8px solid #1c2922; border-radius: 31px; background: var(--forest); box-shadow: 0 18px 38px rgba(0,0,0,.3); }
+    .phone::before { content: ""; display: block; width: 78px; height: 19px; margin: 0 auto; background: #1c2922; border-radius: 0 0 15px 15px; }
+    .appbar { display: flex; align-items: center; gap: 11px; padding: 17px 17px 14px; background: #143d30; border-bottom: 1px solid #2a6b52; }
+    .back { color: var(--gold); font-size: 25px; line-height: 1; } .appbar h3 { margin: 0; color: var(--gold); font-size: 19px; } .appbar p { margin: 3px 0 0; color: #bcd6c2; font-size: 11px; }
+    .screen-scroll { padding: 15px; }
+    .progress-card, .daily-card, .verse-card { border: 1px solid rgba(212,175,55,.25); border-radius: 17px; background: #142a18; }
+    .progress-card { padding: 15px; } .progress-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .progress-top small, .muted { color: #b6d0ba; font-size: 12px; } .progress-top strong { display: block; color: var(--gold); font-size: 29px; }
+    .badge { padding: 6px 8px; color: var(--gold); font-size: 11px; border-radius: 10px; background: rgba(212,175,55,.15); }
+    .bar { height: 7px; margin: 12px 0 8px; overflow: hidden; background: #112211; border-radius: 7px; } .bar span { display: block; width: 31%; height: 100%; border-radius: inherit; background: var(--gold); }
+    .daily-title { margin: 17px 0 8px; font-size: 15px; } .daily-title span { color: #aec7b2; font-size: 11px; font-weight: normal; }
+    .verse-card { padding: 14px; margin-top: 10px; background: #112211; } .verse-no { display: inline-block; padding: 4px 7px; color: var(--gold); font-size: 11px; font-weight: 800; border-radius: 7px; background: rgba(212,175,55,.13); }
+    .arabic { margin: 13px 0 11px; direction: rtl; color: #fff; font-family: Georgia, "Times New Roman", serif; font-size: 27px; line-height: 1.8; text-align: right; } .latin { color: #c0d8c4; font-size: 12px; font-style: italic; line-height: 1.55; } .translation { margin: 9px 0 0; padding-top: 9px; color: #e3eee5; font-size: 12px; line-height: 1.58; border-top: 1px solid rgba(165,214,167,.16); }
+    .quran-juz { display: flex; align-items: center; gap: 10px; margin: 14px 15px 2px; padding: 11px; border: 1px solid rgba(212,175,55,.27); border-radius: 16px; background: #112211; } .quran-juz b { color: var(--gold); font-size: 13px; } .quran-juz small { display: block; margin-top: 2px; color: #bcd6c2; font-size: 10px; }
+    .surah-heading { margin: 13px 15px 8px; color: #bcd6c2; font-size: 11px; }
+    .keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+    .key { padding: 12px; color: #d4e4d7; border: 1px solid rgba(165,214,167,.18); border-radius: 13px; font-size: 13px; background: rgba(8,25,18,.55); }
+    .key b { display: block; margin-bottom: 3px; color: var(--gold); }
+    @media (max-width: 760px) { .page { width: min(100% - 22px, 560px); padding-top: 25px; } .widgets, .reader-grid { grid-template-columns: 1fr; } .widget-one { min-height: 192px; } .phone { min-height: 560px; } }
+    @media (max-width: 390px) { .widget-one { grid-template-columns: .82fr 1.18fr; gap: 9px; padding: 12px; } .clock { width: 130px; } .prayer-pill time { font-size: 23px; } .quote { font-size: 13px; } }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="eyebrow">Sholat Bro · Draf review 01</div>
+    <h1>Review dari sketsa Anda</h1>
+    <p class="lead">Ini belum mengubah aplikasi. Draf ini hanya untuk menyamakan arah visual sebelum halaman Mushaf, Al-Qur’an, dan dua Widget diterapkan ke Android.</p>
+    <div class="notice">Status: konsep berdasarkan sketsa • Tema hijau gelap + emas • Widget countdown dibuat transparan 2×2.</div>
+
+    <section class="section">
+      <h2 class="section-title"><span>01</span> Dua Widget terpisah</h2>
+      <div class="widgets">
+        <div>
+          <p class="widget-caption">Widget 1 · 4×2 · jam analog + salat berikutnya + Mahfudzot</p>
+          <div class="widget-one">
+            <div class="clock" aria-label="Jam analog contoh"><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="hand hour"></i><i class="hand minute"></i><i class="hand prayer-hand"></i><i class="clock-center"></i></div>
+            <div class="widget-one-right">
+              <div class="label">Salat berikutnya</div>
+              <div class="prayer-pill"><strong>Ashar</strong><time>15:30</time></div>
+              <div class="quote">العِلْمُ نُورٌ وَالْجَهْلُ ظَلَامٌ<small>“Ilmu adalah cahaya dan kebodohan adalah kegelapan.”</small></div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <p class="widget-caption">Widget 2 · 2×2 · transparan · sisa waktu salat aktif</p>
+          <div class="transparent-stage">
+            <div class="transparent-widget">
+              <div class="ring"><div class="countdown"><span>Ashar tersisa</span><strong>00:30:23</strong><span>sampai Maghrib</span></div></div>
+            </div>
+            <p class="transparent-note">Latar Widget tidak diberi panel warna.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title"><span>02</span> Dua halaman pembaca</h2>
+      <div class="reader-grid">
+        <article class="phone">
+          <div class="appbar"><div class="back">‹</div><div><h3>Mushaf</h3><p>Porsi khatam terjadwal</p></div></div>
+          <div class="screen-scroll">
+            <div class="progress-card"><div class="progress-top"><div><small>Progress Khatam</small><strong>31,0%</strong></div><span class="badge">1.938 / 6.236 ayat</span></div><div class="bar"><span></span></div><div class="muted">Target: 25 Oktober 2026 · 18 ayat hari ini</div></div>
+            <h4 class="daily-title">Bacaan Hari Ini <span>Ali Imran 20–50</span></h4>
+            <div class="verse-card"><span class="verse-no">3:20</span><p class="arabic">فَإِنْ حَاجُّوكَ فَقُلْ أَسْلَمْتُ وَجْهِيَ لِلَّهِ</p><p class="latin">Fa in haajjuuka fa qul aslamtu wajhiya lillaah.</p></div>
+            <div class="verse-card"><span class="verse-no">3:21</span><p class="arabic">إِنَّ الَّذِينَ يَكْفُرُونَ بِآيَاتِ اللَّهِ</p><p class="latin">Innal ladziina yakfuruuna bi aayaatillaah.</p></div>
+          </div>
+        </article>
+        <article class="phone">
+          <div class="appbar"><div class="back">‹</div><div><h3>Al-Qur’an</h3><p>Arab, latin, dan terjemahan Indonesia</p></div></div>
+          <div class="quran-juz"><span style="font-size:22px;color:#d4af37">▣</span><div><b>Juz hari ini: 3</b><small>Ali Imran • An-Nisa</small></div></div>
+          <div class="surah-heading">SURAH PILIHAN</div>
+          <div class="screen-scroll" style="padding-top:0">
+            <div class="verse-card"><span class="verse-no">Ali Imran · Ayat 20</span><p class="arabic">فَإِنْ حَاجُّوكَ فَقُلْ أَسْلَمْتُ وَجْهِيَ لِلَّهِ</p><p class="latin">Fa in haajjuuka fa qul aslamtu wajhiya lillaah.</p><p class="translation">Kemudian jika mereka membantahmu, katakanlah: “Aku menyerahkan diriku kepada Allah.”</p></div>
+            <div class="verse-card"><span class="verse-no">Ali Imran · Ayat 21</span><p class="arabic">إِنَّ الَّذِينَ يَكْفُرُونَ بِآيَاتِ اللَّهِ</p><p class="latin">Innal ladziina yakfuruuna bi aayaatillaah.</p><p class="translation">Sesungguhnya orang-orang yang ingkar terhadap ayat-ayat Allah…</p></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2 class="section-title"><span>03</span> Keputusan yang sudah terbaca</h2>
+      <div class="keys"><div class="key"><b>Widget 1</b>Ukuran awal 4×2; tetap memakai jam analog, salat berikutnya, dan Mahfudzot.</div><div class="key"><b>Widget 2</b>Ukuran 2×2, terpisah, transparan, serta menunjukkan sisa waktu salat yang sedang aktif.</div><div class="key"><b>Mushaf</b>Fokus bacaan target harian: ayat Arab besar dan latin, tanpa arti agar lebih ringkas.</div><div class="key"><b>Al-Qur’an</b>Fokus pembacaan lengkap: judul, Arab, nomor ayat, latin, dan arti.</div></div>
+    </section>
+  </main>
+</body>
+</html>

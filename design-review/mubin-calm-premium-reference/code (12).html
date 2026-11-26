@@ -1,0 +1,204 @@
+<!DOCTYPE html><html lang="id"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Mubin - Android Widget 2x2</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&amp;family=Cinzel:wght@500;600;700;800&amp;family=Plus+Jakarta+Sans:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<style>body {
+    font-family: "Plus Jakarta Sans", sans-serif;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    -webkit-font-smoothing: antialiased
+    }
+.font-cinzel {
+    font-family: "Cinzel", serif
+    }
+.font-amiri {
+    font-family: "Amiri", serif
+    }
+/* Android Home Screen Mock Preview Context */
+.phone-mockup-bg {
+    background-image: radial-gradient(circle at 50% 25%, rgba(20, 58, 46, 0.45) 0%, rgba(10, 24, 18, 0.95) 100%), url(https://www.gstatic.com/labs-code/stitch/stitch-placeholder-300x300.svg);
+    background-size: cover;
+    background-position: center
+    }
+/* Subtle Glassmorphism Card (Ultra-refined 2x2 widget surface) */
+.glass-widget {
+    background: rgba(15, 41, 30, 0.38);
+    backdrop-filter: blur(28px) saturate(180%);
+    -webkit-backdrop-filter: blur(28px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: 0 16px 36px -10px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(212, 175, 55, 0.15) inset
+    }
+.glass-pill {
+    background: rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.16)
+    }
+.glass-tag-active {
+    background: linear-gradient(135deg, rgba(212, 175, 55, 0.22) 0%, rgba(20, 58, 46, 0.35) 100%);
+    border: 1px solid rgba(212, 175, 55, 0.38)
+    }
+/* Glowing accents */
+.glow-gold {
+    text-shadow: 0 0 14px rgba(212, 175, 55, 0.45)
+    }
+.glow-white {
+    text-shadow: 0 1px 10px rgba(0, 0, 0, 0.6)
+    }
+.text-creme {
+    color: #FAF8F2
+    }
+.text-gold {
+    color: #F1D479
+    }</style>
+</head>
+<body class="phone-mockup-bg min-h-screen flex flex-col items-center justify-center p-4 selection:bg-amber-500/30">
+<!-- Live Canvas Wrapper: Realistic Mobile Home Screen Preview with 2x2 Widget -->
+<main class="w-full max-w-[390px] h-[844px] relative rounded-[50px] shadow-2xl border-[8px] border-neutral-900/90 overflow-hidden flex flex-col justify-between p-6 phone-mockup-bg">
+<!-- Status Bar (Android 14 style) -->
+<header class="flex justify-between items-center text-white/90 text-xs px-2 pt-1 font-medium tracking-wide z-20">
+
+<div class="flex items-center space-x-2">
+
+
+
+
+</div>
+</header>
+<!-- Home Screen Top Search & Quick Glance (Android OS Context) -->
+<section class="mt-4 flex flex-col items-center text-center z-10">
+
+<div class="flex items-center space-x-1 mt-1 text-white/90">
+
+
+</div>
+</section>
+<!-- ============================================== -->
+<!-- PRIMARY COMPONENT: WIDGET 2x2 (280px x 280px) -->
+<!-- ============================================== -->
+<section class="my-auto flex flex-col items-center justify-center z-20">
+<!-- Label widget indicator for visual clarity -->
+
+<!-- THE 2x2 WIDGET CONTAINER -->
+<article class="glass-widget w-[290px] h-[290px] rounded-[38px] p-5 flex flex-col justify-between relative overflow-hidden group cursor-pointer transition-transform duration-300 active:scale-[0.98]">
+<!-- Subtle internal ambient glow gradient -->
+<div class="absolute -top-16 -right-16 w-36 h-36 bg-amber-400/15 rounded-full blur-2xl pointer-events-none"></div>
+<div class="absolute -bottom-16 -left-16 w-36 h-36 bg-emerald-500/20 rounded-full blur-2xl pointer-events-none"></div>
+<!-- 1. WIDGET HEADER: Brand & Current Active Prayer Badge -->
+<header class="flex justify-between items-start w-full relative z-10">
+<div class="flex items-center space-x-2">
+<!-- Mubin Emblem / Flame Minimalist Icon -->
+<div class="w-7 h-7 rounded-full bg-emerald-950/60 border border-amber-300/30 flex items-center justify-center shadow-inner">
+<svg fill="none" height="15" viewBox="0 0 1181 1181" width="15" xmlns="http://www.w3.org/2000/svg">
+<path d="M578.43 256.88C564.06 339.46 512.64 429.28 488.94 511.96C466.07 591.73 490.87 638.1 536.06 601.2C567.92 575.18 576.2 516.48 573.74 466.96C617.58 534.62 670.36 673.86 644.02 813.06C618.36 948.74 532.74 1032.54 564.06 1032.54C595.38 1032.54 693.42 858.74 693.42 660.1C693.42 461.46 592.8 256.88 578.43 256.88Z" fill="#F1D479"></path>
+</svg>
+</div>
+<div>
+<h2 class="font-cinzel text-white tracking-[0.2em] text-[12px] font-bold leading-none glow-white">MUBIN</h2>
+<span class="text-[10px] text-white/60 tracking-wider flex items-center gap-0.5 mt-0.5"><svg class="w-3 h-3 text-emerald-400 shrink-0 inline-block" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"></path></svg><span class="ml-0.5 font-medium">Sukajadi, BDG</span></span>
+</div>
+</div>
+<!-- Active Salat Pill (Dzuhur Ongoing) -->
+<div class="glass-pill px-2.5 py-1 rounded-full flex items-center space-x-1.5 border border-white/15 shadow-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+<span class="text-[10px] text-white/80 font-medium">Dzuhur</span>
+<span class="text-[10px] text-amber-200/90 font-semibold">12:02</span>
+</div>
+</header>
+<!-- 2. WIDGET CORE: Next Prayer & Countdown Timer -->
+<main class="flex flex-col items-center justify-center my-auto py-1 text-center relative z-10"><!-- Next Prayer Title Badge -->
+<div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full glass-tag-active mb-2 shadow-sm">
+  <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+  <span class="text-[11px] font-semibold text-amber-300 tracking-wider uppercase">Menuju Ashar · 15:58</span>
+</div>
+<!-- Clean Horizontal Countdown Display -->
+<div class="flex items-center justify-center space-x-1.5 my-1 text-creme drop-shadow-md">
+  <span class="text-[36px] font-extrabold tracking-tight leading-none text-white font-mono">00</span>
+  <span class="text-[24px] font-bold text-amber-300/80 leading-none mx-0.5">:</span>
+  <span class="text-[36px] font-extrabold tracking-tight leading-none text-amber-300 font-mono">14</span>
+  <span class="text-[24px] font-bold text-amber-300/80 leading-none mx-0.5">:</span>
+  <span class="text-[36px] font-extrabold tracking-tight leading-none text-white font-mono">05</span>
+</div>
+<div class="flex items-center justify-center space-x-6 text-[10px] uppercase tracking-widest text-white/50 font-semibold mb-2">
+  <span>Jam</span>
+  <span>Menit</span>
+  <span>Detik</span>
+</div>
+<!-- Progress bar to next prayer -->
+<div class="w-full bg-black/30 rounded-full h-1.5 p-0.5 border border-white/10 overflow-hidden">
+  <div class="bg-gradient-to-r from-emerald-500 via-amber-300 to-amber-400 h-full rounded-full transition-all duration-500" style="width: 78%;"></div>
+</div></main>
+<!-- 3. WIDGET FOOTER: Quick Prayer Row & Direct Action -->
+<footer class="pt-2 border-t border-white/10 flex items-center justify-between w-full relative z-10 text-[11px]"><div class="flex items-center space-x-2 text-white/80 text-[10px]">
+  <!-- Dzuhur Finished Check -->
+  <div class="flex items-center space-x-1">
+    <svg class="w-3.5 h-3.5 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"></path></svg>
+    <span class="line-through text-white/40">Dzuhur</span>
+  </div>
+  <span class="text-white/20">•</span>
+  <!-- Ashar Active Alert -->
+  <div class="flex items-center space-x-1">
+    <svg class="w-3.5 h-3.5 text-amber-300 shrink-0 animate-bounce" viewBox="0 0 24 24" fill="currentColor"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2zm-2 1H8v-6c0-2.48 1.51-4.5 4-4.5s4 2.02 4 4.5v6z"></path></svg>
+    <span class="text-amber-200 font-semibold">Ashar 15:58</span>
+  </div>
+</div>
+<!-- Quick Tap to Open App Button -->
+<button aria-label="Buka Aplikasi Mubin" class="w-6 h-6 rounded-full bg-white/15 hover:bg-white/25 active:scale-90 flex items-center justify-center text-white/90 border border-white/20 transition-all shadow-sm" type="button">
+  
+</button></footer>
+</article>
+<!-- Widget Hint Caption -->
+
+</section>
+<!-- Simulated App Dock / Icons on Home Screen -->
+<nav class="w-full flex justify-around items-center pt-2 pb-2 px-2 z-10"><!-- App 1: Phone -->
+<div class="flex flex-col items-center">
+  <button class="w-12 h-12 rounded-2xl bg-emerald-600/80 backdrop-blur-md flex items-center justify-center text-white border border-white/20 shadow-lg active:scale-95 transition-transform">
+    <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor"><path d="M20.01 15.38c-1.23 0-2.42-.2-3.53-.56a.977.977 0 0 0-1.01.24l-2.2 2.2a15.053 15.053 0 0 1-6.59-6.59l2.2-2.21a.96.96 0 0 0 .25-1A11.36 11.36 0 0 1 8.5 3.99c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1 0 9.39 7.61 17 17 17 .55 0 1-.45 1-1v-3.5c0-.55-.45-1-1-1z"></path></svg>
+  </button>
+</div>
+<!-- App 2: Message -->
+<div class="flex flex-col items-center">
+  <button class="w-12 h-12 rounded-2xl bg-blue-600/80 backdrop-blur-md flex items-center justify-center text-white border border-white/20 shadow-lg active:scale-95 transition-transform">
+    <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor"><path d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z"></path></svg>
+  </button>
+</div>
+<!-- App 3: Mubin Master App -->
+<div class="flex flex-col items-center">
+  <button class="w-12 h-12 rounded-2xl bg-[#0F291E]/90 backdrop-blur-md flex items-center justify-center border border-amber-300/40 shadow-xl relative active:scale-95 transition-transform">
+    <svg fill="none" height="22" viewBox="0 0 1181 1181" width="22" xmlns="http://www.w3.org/2000/svg">
+      <path d="M578.43 256.88C564.06 339.46 512.64 429.28 488.94 511.96C466.07 591.73 490.87 638.1 536.06 601.2C567.92 575.18 576.2 516.48 573.74 466.96C617.58 534.62 670.36 673.86 644.02 813.06C618.36 948.74 532.74 1032.54 564.06 1032.54C595.38 1032.54 693.42 858.74 693.42 660.1C693.42 461.46 592.8 256.88 578.43 256.88Z" fill="#F1D479"></path>
+    </svg>
+    <span class="absolute -top-1 -right-1 w-3 h-3 bg-amber-400 rounded-full border-2 border-emerald-950"></span>
+  </button>
+</div>
+<!-- App 4: Browser -->
+<div class="flex flex-col items-center">
+  <button class="w-12 h-12 rounded-2xl bg-amber-600/80 backdrop-blur-md flex items-center justify-center text-white border border-white/20 shadow-lg active:scale-95 transition-transform">
+    <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"></path></svg>
+  </button>
+</div>
+<!-- App 5: Camera -->
+<div class="flex flex-col items-center">
+  <button class="w-12 h-12 rounded-2xl bg-neutral-700/80 backdrop-blur-md flex items-center justify-center text-white border border-white/20 shadow-lg active:scale-95 transition-transform">
+    <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c1.65 0 3-1.35 3-3s-1.35-3-3-3-3 1.35-3 3 1.35 3 3 3zm0 2c-2.21 0-4-1.79-4-4s1.79-4 4-4 4 1.79 4 4-1.79 4-4 4zm8-10h-3.17L15 2H9L7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V6h4.05l1.83-2h4.24l1.83 2H20v12z"></path></svg>
+  </button>
+</div></nav>
+<!-- Android Gesture Navigation Bar -->
+<footer class="w-full flex justify-center pb-1 z-20">
+<div class="w-32 h-1 bg-white/60 rounded-full"></div>
+</footer>
+</main>
+
+
+
+
+
+
+</body></html>

@@ -17,3 +17,7 @@ local.properties
 /data-binding/*.xml
 hilt_jvm*.txt
 *.hprof
+
+# Python bytecode cache
+__pycache__/
+*.py[cod]

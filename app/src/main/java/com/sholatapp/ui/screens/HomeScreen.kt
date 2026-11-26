@@ -1,5 +1,6 @@
 package com.sholatapp.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,54 +17,109 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sholatapp.R
 import com.sholatapp.data.MahfudzotData
 import com.sholatapp.model.PrayerInfo
-import com.sholatapp.ui.theme.DarkColors
+import com.sholatapp.ui.theme.MubinColors
+import com.sholatapp.viewmodel.MutabaahViewModel
 import com.sholatapp.viewmodel.PrayerViewModel
 import com.sholatapp.viewmodel.UiState
+import androidx.lifecycle.viewmodel.compose.viewModel
 import java.util.Calendar
 
 /**
- * Light theme colors for Home Screen (Namaz Vakti style)
+ * Screen-local extensions of the approved Mubin palette. The semantic state
+ * colors stay muted so prayer data, rather than decoration, remains primary.
  */
 private object HomeLightColors {
-    val Background = Color(0xFFF5F5F0)
-    val Surface = Color(0xFFFFFFFF)
-    val HeroGreen = Color(0xFF1B4D3E)
-    val HeroGreenDark = Color(0xFF143A2E)
-    val Gold = Color(0xFFD4AF37)
-    val GoldLight = Color(0xFFF0E6C8)
-    val TextPrimary = Color(0xFF1A1A1A)
-    val TextSecondary = Color(0xFF6B7280)
-    val TextTertiary = Color(0xFF9CA3AF)
-    val TextOnHero = Color(0xFFFFFFFF)
-    val TextGold = Color(0xFFB8941F)
-    val Divider = Color(0xFFE5E7EB)
-    val CardBorder = Color(0xFFF0F0EC)
-    val ActiveIndicator = Color(0xFF1B4D3E)
-    val PassedText = Color(0xFF9CA3AF)
-    val CheckGreen = Color(0xFF22C55E)
+    val Background = MubinColors.WarmOffWhite
+    val Surface = MubinColors.SurfaceCard
+    val HeroGreen = MubinColors.DeepForest
+    val HeroGreenDark = MubinColors.HeroSurface
+    val Gold = MubinColors.SoftGold
+    val GoldSoft = Color(0xFFFFF5D8)
+    val GoldSoftBorder = Color(0xFFEADAA7)
+    val TextPrimary = MubinColors.TextPrimary
+    val TextSecondary = MubinColors.TextSecondary
+    val TextTertiary = Color(0xFF87918B)
+    val TextOnHero = Color.White
+    val HeroTextMuted = Color(0xFFC7DBD1)
+    val TextGold = MubinColors.SoftGold
+    val Divider = MubinColors.Divider
+    val CardBorder = Color(0xFFE9E5DC)
+    val PassedText = Color(0xFF87918B)
+    val CheckGreen = Color(0xFF27734E)
+    val CheckGreenSoft = Color(0xFFE8F4EC)
+    val ErrorSoft = Color(0xFFF9DEDC)
+    val Error = Color(0xFFB3261E)
 }
+
+/** The dashboard photograph is intentionally a quiet decorative layer. */
+private const val HERO_MOSQUE_IMAGE_ALPHA = 0.20f
 
 @Composable
 fun HomeScreen(
     viewModel: PrayerViewModel,
+    onRefreshLocation: () -> Unit,
     userName: String,
     onKiblatClick: () -> Unit,
-    onTasbihClick: () -> Unit,
-    onPuasaClick: () -> Unit,
-    onKalenderClick: () -> Unit,
+    onDzikirClick: () -> Unit,
+    onMutabaahClick: () -> Unit,
     onNotificationClick: () -> Unit,
     onSettingsClick: () -> Unit,
-    onSalatClick: () -> Unit
+    onSalatClick: () -> Unit,
+    onMushafClick: () -> Unit,
+    mutabaahViewModel: MutabaahViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val mutabaahState by mutabaahViewModel.uiState.collectAsState()
+    HomeScreenContent(
+        uiState = uiState,
+        mutabaahCompletionPercent = mutabaahState.completionPercent,
+        onRefreshLocation = onRefreshLocation,
+        userName = userName,
+        onKiblatClick = onKiblatClick,
+        onDzikirClick = onDzikirClick,
+        onMutabaahClick = onMutabaahClick,
+        onNotificationClick = onNotificationClick,
+        onSettingsClick = onSettingsClick,
+        onSalatClick = onSalatClick,
+        onMushafClick = onMushafClick,
+        onCheckPrayer = viewModel::checkPrayer,
+        onUncheckPrayer = viewModel::uncheckPrayer
+    )
+}
+
+/**
+ * Stateless Beranda presentation. Keeping device data and callbacks at this
+ * boundary makes the real screen and debug-only Android Studio previews render
+ * the identical UI without starting GPS, alarms, or a ViewModel.
+ */
+@Composable
+internal fun HomeScreenContent(
+    uiState: UiState,
+    mutabaahCompletionPercent: Int = 0,
+    onRefreshLocation: () -> Unit,
+    userName: String,
+    onKiblatClick: () -> Unit,
+    onDzikirClick: () -> Unit,
+    onMutabaahClick: () -> Unit,
+    onNotificationClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+    onSalatClick: () -> Unit,
+    onMushafClick: () -> Unit,
+    onCheckPrayer: (String) -> Unit,
+    onUncheckPrayer: (String) -> Unit
+) {
     val mahfudzot = remember { MahfudzotData.getTodayMahfudzot() }
     val schedule = uiState.prayerSchedule
     val scrollState = rememberScrollState()
@@ -86,27 +142,28 @@ fun HomeScreen(
                     .fillMaxSize()
                     .verticalScroll(scrollState)
             ) {
-                // Header: Location + Date
                 HomeHeaderSection(
                     locationAddress = uiState.locationAddress,
                     isLoading = uiState.isLoading,
-                    onRefreshLocation = { viewModel.detectLocation() },
+                    timeZone = schedule?.timeZone,
+                    currentTimeStr = uiState.currentTimeStr,
+                    userName = userName,
+                    onRefreshLocation = onRefreshLocation,
                     onNotificationClick = onNotificationClick,
                     onSettingsClick = onSettingsClick
                 )
 
-                // Greeting + Mahfudzot
-                GreetingSection(userName = userName, mahfudzot = mahfudzot)
+                Spacer(modifier = Modifier.height(16.dp))
 
-                // Hero Card: Next Prayer + Countdown
+                // Mosque photograph remains subtle enough for the countdown.
                 if (schedule != null) {
                     NextPrayerHeroCard(
                         schedule = schedule,
-                        uiState = uiState
+                        uiState = uiState,
+                        mutabaahCompletionPercent = mutabaahCompletionPercent
                     )
                 }
 
-                // Prayer Times Grid (2 columns)
                 if (schedule != null) {
                     PrayerTimesGrid(
                         schedule = schedule,
@@ -115,22 +172,23 @@ fun HomeScreen(
                     )
                 }
 
-                // Quick Actions
                 QuickActionsSection(
                     onKiblatClick = onKiblatClick,
-                    onTasbihClick = onTasbihClick,
-                    onPuasaClick = onPuasaClick,
-                    onKalenderClick = onKalenderClick
+                    onDzikirClick = onDzikirClick,
+                    onMutabaahClick = onMutabaahClick,
+                    onMushafClick = onMushafClick
                 )
 
-                // Prayer Tracking List
                 if (schedule != null) {
                     PrayerTrackingSection(
                         schedule = schedule,
                         checkedPrayers = uiState.checkedPrayers,
-                        onCheckPrayer = { viewModel.checkPrayer(it) }
+                        onCheckPrayer = onCheckPrayer,
+                        onUncheckPrayer = onUncheckPrayer
                     )
                 }
+
+                SpiritualQuoteSection(mahfudzot = mahfudzot)
 
                 // Error message
                 if (uiState.errorMessage != null) {
@@ -139,9 +197,13 @@ fun HomeScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = Color(0xFFFEE2E2)
+                            containerColor = HomeLightColors.ErrorSoft
                         ),
-                        shape = RoundedCornerShape(16.dp)
+                        shape = RoundedCornerShape(16.dp),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            HomeLightColors.Error.copy(alpha = 0.18f)
+                        )
                     ) {
                         Row(
                             modifier = Modifier.padding(16.dp),
@@ -150,14 +212,14 @@ fun HomeScreen(
                             Icon(
                                 Icons.Default.Warning,
                                 null,
-                                tint = Color(0xFFDC2626),
+                                tint = HomeLightColors.Error,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 uiState.errorMessage!!,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFF991B1B)
+                                color = HomeLightColors.Error
                             )
                         }
                     }
@@ -174,138 +236,177 @@ fun HomeScreen(
 private fun HomeHeaderSection(
     locationAddress: String,
     isLoading: Boolean,
+    timeZone: java.util.TimeZone?,
+    currentTimeStr: String,
+    userName: String,
     onRefreshLocation: () -> Unit,
     onNotificationClick: () -> Unit,
     onSettingsClick: () -> Unit
 ) {
-    val today = Calendar.getInstance()
+    val today = Calendar.getInstance(timeZone ?: java.util.TimeZone.getDefault())
+    val dateStr = formatHomeDate(today)
+    val greeting = greetingFor(currentTimeStr, today)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+            .background(HomeLightColors.HeroGreen)
+    ) {
+        Image(
+            painter = painterResource(R.drawable.mubin_ornament_pattern),
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(HomeLightColors.Gold),
+            alpha = 0.04f,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.matchParentSize()
+        )
+
+        Column(
+            modifier = Modifier.padding(start = 20.dp, top = 16.dp, end = 16.dp, bottom = 22.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Default.LocationOn,
+                    contentDescription = null,
+                    tint = HomeLightColors.Gold,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = locationAddress,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = HomeLightColors.HeroTextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = onRefreshLocation,
+                    enabled = !isLoading,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(17.dp),
+                            strokeWidth = 2.dp,
+                            color = HomeLightColors.Gold
+                        )
+                    } else {
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = "Perbarui lokasi",
+                            tint = HomeLightColors.HeroTextMuted,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                IconButton(onClick = onNotificationClick, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        Icons.Default.History,
+                        contentDescription = "Riwayat notifikasi",
+                        tint = HomeLightColors.HeroTextMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(onClick = onSettingsClick, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        Icons.Default.Settings,
+                        contentDescription = "Pengaturan",
+                        tint = HomeLightColors.HeroTextMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = dateStr,
+                style = MaterialTheme.typography.labelMedium,
+                color = HomeLightColors.Gold.copy(alpha = 0.9f)
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "$greeting,",
+                style = MaterialTheme.typography.titleMedium,
+                color = HomeLightColors.HeroTextMuted
+            )
+            Text(
+                text = if (userName.isNotBlank()) userName else "Muslim",
+                style = MaterialTheme.typography.headlineMedium,
+                color = HomeLightColors.TextOnHero,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+internal fun formatHomeDate(calendar: Calendar): String {
     val dayNames = arrayOf("Ahad", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu")
     val monthNames = arrayOf(
         "Januari", "Februari", "Maret", "April", "Mei", "Juni",
         "Juli", "Agustus", "September", "Oktober", "November", "Desember"
     )
-    val dateStr = "${dayNames[today.get(Calendar.DAY_OF_WEEK) - 1]}, ${today.get(Calendar.DAY_OF_MONTH)} ${monthNames[today.get(Calendar.MONTH)]} ${today.get(Calendar.YEAR)}"
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(HomeLightColors.Surface)
-            .padding(horizontal = 16.dp, vertical = 14.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                Icons.Default.LocationOn,
-                contentDescription = null,
-                tint = HomeLightColors.HeroGreen,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = locationAddress,
-                style = MaterialTheme.typography.labelMedium,
-                color = HomeLightColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            // Ikon kanan atas: notifikasi + pengaturan
-            Row {
-                IconButton(
-                    onClick = onNotificationClick,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Notifications,
-                        contentDescription = "Notifikasi",
-                        tint = HomeLightColors.TextSecondary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                IconButton(
-                    onClick = onSettingsClick,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Settings,
-                        contentDescription = "Pengaturan",
-                        tint = HomeLightColors.TextSecondary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = dateStr,
-            style = MaterialTheme.typography.bodySmall,
-            color = HomeLightColors.TextTertiary
-        )
-    }
-    HorizontalDivider(
-        modifier = Modifier.fillMaxWidth(),
-        thickness = 1.dp,
-        color = HomeLightColors.Divider
-    )
+    return "${dayNames[calendar.get(Calendar.DAY_OF_WEEK) - 1]}, " +
+        "${calendar.get(Calendar.DAY_OF_MONTH)} ${monthNames[calendar.get(Calendar.MONTH)]}"
 }
 
-// ==================== GREETING + MAHFUDZOT ====================
+internal fun greetingFor(currentTimeStr: String, calendar: Calendar): String {
+    val hour = currentTimeStr.substringBefore(":").toIntOrNull()
+        ?: calendar.get(Calendar.HOUR_OF_DAY)
+    return when (hour) {
+        in 4..10 -> "Selamat pagi"
+        in 11..14 -> "Selamat siang"
+        in 15..17 -> "Selamat sore"
+        else -> "Selamat malam"
+    }
+}
+
+// ==================== MAHFUDZOT ====================
 @Composable
-private fun GreetingSection(
-    userName: String,
-    mahfudzot: com.sholatapp.data.Mahfudzot
-) {
+private fun SpiritualQuoteSection(mahfudzot: com.sholatapp.data.Mahfudzot) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp)
     ) {
-        // Greeting
         Text(
-            text = "Assalamualaikum,",
-            style = MaterialTheme.typography.bodyMedium,
-            color = HomeLightColors.TextSecondary
-        )
-        Text(
-            text = if (userName.isNotBlank()) userName else "Muslim",
-            style = MaterialTheme.typography.headlineMedium,
+            text = "Mahfudzot hari ini",
+            style = MaterialTheme.typography.titleMedium,
             color = HomeLightColors.TextPrimary,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.SemiBold
         )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Mahfudzot card
+        Spacer(modifier = Modifier.height(10.dp))
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = HomeLightColors.GoldLight
-            ),
-            shape = RoundedCornerShape(16.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            colors = CardDefaults.cardColors(containerColor = HomeLightColors.Surface),
+            shape = RoundedCornerShape(20.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, HomeLightColors.CardBorder),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(14.dp)
-            ) {
+            Column(modifier = Modifier.padding(18.dp)) {
                 Text(
                     text = mahfudzot.arabic,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontFamily = QuranArabicFont,
                     color = HomeLightColors.TextGold,
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Right,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = mahfudzot.meaning,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = HomeLightColors.TextSecondary,
-                    lineHeight = 18.sp
+                    lineHeight = 20.sp
                 )
             }
         }
+        Spacer(modifier = Modifier.height(16.dp))
     }
 }
 
@@ -313,13 +414,10 @@ private fun GreetingSection(
 @Composable
 private fun NextPrayerHeroCard(
     schedule: com.sholatapp.model.PrayerSchedule,
-    uiState: UiState
+    uiState: UiState,
+    mutabaahCompletionPercent: Int
 ) {
-    val cal = Calendar.getInstance()
-    val nextPrayer = schedule.getNextPrayer(
-        cal.get(Calendar.HOUR_OF_DAY),
-        cal.get(Calendar.MINUTE)
-    )
+    val nextPrayer = schedule.getNextPrayer()
     val countdown = uiState.countdownSeconds
 
     Card(
@@ -330,73 +428,107 @@ private fun NextPrayerHeroCard(
             containerColor = HomeLightColors.HeroGreen
         ),
         shape = RoundedCornerShape(20.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            HomeLightColors.Gold.copy(alpha = 0.26f)
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // "Sholat berikutnya" label
-            Text(
-                text = "Sholat Berikutnya",
-                style = MaterialTheme.typography.labelLarge,
-                color = HomeLightColors.TextOnHero.copy(alpha = 0.8f),
-                letterSpacing = 1.sp
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // Decorative photo only: its low opacity preserves countdown contrast.
+            Image(
+                painter = painterResource(R.drawable.mubin_dashboard_mosque),
+                contentDescription = null,
+                modifier = Modifier.matchParentSize(),
+                contentScale = ContentScale.Crop,
+                alpha = HERO_MOSQUE_IMAGE_ALPHA
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // Next prayer name
-            Text(
-                text = nextPrayer?.name ?: "--",
-                style = MaterialTheme.typography.headlineLarge,
-                color = HomeLightColors.TextOnHero,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // Prayer time
-            Text(
-                text = nextPrayer?.timeString ?: "--:--",
-                style = MaterialTheme.typography.titleMedium,
-                color = HomeLightColors.Gold,
-                fontWeight = FontWeight.SemiBold
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Countdown
-            Row(
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                CountdownUnit(value = countdown / 3600)
+                // "Salat berikutnya" label
                 Text(
-                    text = ":",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = HomeLightColors.TextOnHero.copy(alpha = 0.6f),
+                    text = "Salat berikutnya",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = HomeLightColors.TextOnHero.copy(alpha = 0.8f),
+                    letterSpacing = 1.sp
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                // Next prayer name
+                Text(
+                    text = nextPrayer?.name ?: "--",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = HomeLightColors.TextOnHero,
                     fontWeight = FontWeight.Bold
                 )
-                CountdownUnit(value = (countdown % 3600) / 60)
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                // Prayer time
                 Text(
-                    text = ":",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = HomeLightColors.TextOnHero.copy(alpha = 0.6f),
-                    fontWeight = FontWeight.Bold
+                    text = nextPrayer?.timeString ?: "--:--",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = HomeLightColors.Gold,
+                    fontWeight = FontWeight.SemiBold
                 )
-                CountdownUnit(value = countdown % 60)
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Countdown
+                Row(
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CountdownUnit(value = countdown / 3600)
+                    Text(
+                        text = ":",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = HomeLightColors.TextOnHero.copy(alpha = 0.6f),
+                        fontWeight = FontWeight.Bold
+                    )
+                    CountdownUnit(value = (countdown % 3600) / 60)
+                    Text(
+                        text = ":",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = HomeLightColors.TextOnHero.copy(alpha = 0.6f),
+                        fontWeight = FontWeight.Bold
+                    )
+                    CountdownUnit(value = countdown % 60)
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = "menuju adzan",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HomeLightColors.TextOnHero.copy(alpha = 0.6f)
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = "Mutaba’ah hari ini · ${mutabaahCompletionPercent.coerceIn(0, 100)}%",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = HomeLightColors.TextOnHero.copy(alpha = 0.84f),
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { mutabaahCompletionPercent.coerceIn(0, 100) / 100f },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(12.dp)),
+                    color = HomeLightColors.Gold,
+                    trackColor = HomeLightColors.TextOnHero.copy(alpha = 0.16f)
+                )
             }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = "menuju adzan",
-                style = MaterialTheme.typography.labelSmall,
-                color = HomeLightColors.TextOnHero.copy(alpha = 0.6f)
-            )
         }
     }
 
@@ -409,7 +541,11 @@ private fun CountdownUnit(value: Int) {
         colors = CardDefaults.cardColors(
             containerColor = HomeLightColors.HeroGreenDark
         ),
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(12.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            Color.White.copy(alpha = 0.12f)
+        )
     ) {
         Box(
             contentAlignment = Alignment.Center,
@@ -432,9 +568,8 @@ private fun PrayerTimesGrid(
     checkedPrayers: Set<String>,
     onSalatClick: () -> Unit
 ) {
-    val cal = Calendar.getInstance()
-    val currentSeconds = cal.get(Calendar.HOUR_OF_DAY) * 3600 + cal.get(Calendar.MINUTE) * 60
-    val nextPrayer = schedule.getNextPrayer(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
+    val currentSeconds = schedule.currentSeconds()
+    val nextPrayer = schedule.getNextPrayer()
 
     Column(
         modifier = Modifier
@@ -443,7 +578,7 @@ private fun PrayerTimesGrid(
             .clickable { onSalatClick() }
     ) {
         Text(
-            text = "Jadwal Sholat Hari Ini",
+            text = "Jadwal Salat hari ini",
             style = MaterialTheme.typography.titleMedium,
             color = HomeLightColors.TextPrimary,
             fontWeight = FontWeight.SemiBold
@@ -533,27 +668,33 @@ private fun PrayerTimeCard(
     modifier: Modifier = Modifier
 ) {
     val bgColor = when {
-        isChecked -> Color(0xFFDCFCE7)
+        isChecked -> HomeLightColors.CheckGreenSoft
         isNext -> HomeLightColors.HeroGreen
         else -> HomeLightColors.Surface
     }
     val nameColor = when {
-        isChecked -> Color(0xFF166534)
+        isChecked -> HomeLightColors.CheckGreen
         isNext -> HomeLightColors.TextOnHero
         isPassed -> HomeLightColors.PassedText
         else -> HomeLightColors.TextPrimary
     }
     val timeColor = when {
-        isChecked -> Color(0xFF166534)
+        isChecked -> HomeLightColors.CheckGreen
         isNext -> HomeLightColors.Gold
         isPassed -> HomeLightColors.PassedText
         else -> HomeLightColors.TextSecondary
+    }
+    val borderColor = when {
+        isChecked -> HomeLightColors.CheckGreen.copy(alpha = 0.26f)
+        isNext -> HomeLightColors.Gold.copy(alpha = 0.58f)
+        else -> HomeLightColors.CardBorder
     }
 
     Card(
         modifier = modifier,
         colors = CardDefaults.cardColors(containerColor = bgColor),
         shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, borderColor),
         elevation = if (isNext) CardDefaults.cardElevation(2.dp) else CardDefaults.cardElevation(0.dp)
     ) {
         Column(
@@ -566,14 +707,14 @@ private fun PrayerTimeCard(
                     Icon(
                         Icons.Default.WbSunny,
                         contentDescription = null,
-                        tint = if (isPassed) HomeLightColors.PassedText else Color(0xFFF59E0B),
+                        tint = if (isPassed) HomeLightColors.PassedText else HomeLightColors.Gold,
                         modifier = Modifier.size(16.dp)
                     )
                 } else if (isChecked) {
                     Icon(
                         Icons.Default.CheckCircle,
                         contentDescription = null,
-                        tint = Color(0xFF22C55E),
+                        tint = HomeLightColors.CheckGreen,
                         modifier = Modifier.size(16.dp)
                     )
                 } else if (isNext) {
@@ -607,9 +748,9 @@ private fun PrayerTimeCard(
 @Composable
 private fun QuickActionsSection(
     onKiblatClick: () -> Unit,
-    onTasbihClick: () -> Unit,
-    onPuasaClick: () -> Unit,
-    onKalenderClick: () -> Unit
+    onDzikirClick: () -> Unit,
+    onMutabaahClick: () -> Unit,
+    onMushafClick: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -617,7 +758,7 @@ private fun QuickActionsSection(
             .padding(horizontal = 16.dp)
     ) {
         Text(
-            text = "Tindakan Cepat",
+            text = "Akses cepat",
             style = MaterialTheme.typography.titleMedium,
             color = HomeLightColors.TextPrimary,
             fontWeight = FontWeight.SemiBold
@@ -626,9 +767,9 @@ private fun QuickActionsSection(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-        QuickActionItem(
+            QuickActionItem(
                 icon = Icons.Default.Explore,
                 label = "Kiblat",
                 onClick = onKiblatClick,
@@ -636,20 +777,20 @@ private fun QuickActionsSection(
             )
             QuickActionItem(
                 icon = Icons.Default.TouchApp,
-                label = "Tasbih",
-                onClick = onTasbihClick,
+                label = "Zikir",
+                onClick = onDzikirClick,
                 modifier = Modifier.weight(1f)
             )
             QuickActionItem(
-                icon = Icons.Default.Brightness3,
-                label = "Puasa",
-                onClick = onPuasaClick,
+                icon = Icons.Default.FactCheck,
+                label = "Mutaba'ah",
+                onClick = onMutabaahClick,
                 modifier = Modifier.weight(1f)
             )
             QuickActionItem(
-                icon = Icons.Default.CalendarMonth,
-                label = "Kalender",
-                onClick = onKalenderClick,
+                icon = Icons.Default.MenuBook,
+                label = "Mushaf",
+                onClick = onMushafClick,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -669,19 +810,25 @@ private fun QuickActionItem(
         modifier = modifier.clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = HomeLightColors.Surface),
         shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(0.dp)
+        border = androidx.compose.foundation.BorderStroke(1.dp, HomeLightColors.CardBorder),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 14.dp),
+                .padding(vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(40.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(HomeLightColors.GoldLight),
+                    .background(HomeLightColors.GoldSoft)
+                    .border(
+                        width = 1.dp,
+                        color = HomeLightColors.GoldSoftBorder,
+                        shape = RoundedCornerShape(14.dp)
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -694,9 +841,11 @@ private fun QuickActionItem(
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
                 color = HomeLightColors.TextPrimary,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -707,10 +856,10 @@ private fun QuickActionItem(
 private fun PrayerTrackingSection(
     schedule: com.sholatapp.model.PrayerSchedule,
     checkedPrayers: Set<String>,
-    onCheckPrayer: (String) -> Unit
+    onCheckPrayer: (String) -> Unit,
+    onUncheckPrayer: (String) -> Unit
 ) {
-    val cal = Calendar.getInstance()
-    val currentSeconds = cal.get(Calendar.HOUR_OF_DAY) * 3600 + cal.get(Calendar.MINUTE) * 60
+    val currentSeconds = schedule.currentSeconds()
     val prayers = schedule.prayerList
     val checkedCount = prayers.count { it.nameKey in checkedPrayers }
 
@@ -726,7 +875,7 @@ private fun PrayerTrackingSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Pelacakan Sholat",
+                text = "Pelacakan Salat",
                 style = MaterialTheme.typography.titleMedium,
                 color = HomeLightColors.TextPrimary,
                 fontWeight = FontWeight.SemiBold
@@ -759,17 +908,22 @@ private fun PrayerTrackingSection(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = HomeLightColors.Surface),
             shape = RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, HomeLightColors.CardBorder),
             elevation = CardDefaults.cardElevation(0.dp)
         ) {
             prayers.forEachIndexed { index, prayer ->
                 val isChecked = prayer.nameKey in checkedPrayers
-                val isPassed = prayer.totalSeconds <= currentSeconds && !isChecked
+                val hasStarted = prayer.totalSeconds <= currentSeconds
 
                 PrayerTrackingItem(
                     prayer = prayer,
                     isChecked = isChecked,
+                    isActionAvailable = isChecked || hasStarted,
                     isLast = index == prayers.lastIndex,
-                    onCheck = { onCheckPrayer(prayer.nameKey) }
+                    onClick = {
+                        if (isChecked) onUncheckPrayer(prayer.nameKey)
+                        else onCheckPrayer(prayer.nameKey)
+                    }
                 )
             }
         }
@@ -780,13 +934,14 @@ private fun PrayerTrackingSection(
 private fun PrayerTrackingItem(
     prayer: PrayerInfo,
     isChecked: Boolean,
+    isActionAvailable: Boolean,
     isLast: Boolean,
-    onCheck: () -> Unit
+    onClick: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onCheck() }
+            .clickable(enabled = isActionAvailable, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Row(
@@ -826,7 +981,11 @@ private fun PrayerTrackingItem(
             Text(
                 text = prayer.name,
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (isChecked) HomeLightColors.PassedText else HomeLightColors.TextPrimary,
+                color = when {
+                    isChecked -> HomeLightColors.PassedText
+                    !isActionAvailable -> HomeLightColors.TextTertiary
+                    else -> HomeLightColors.TextPrimary
+                },
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f)
             )
@@ -835,7 +994,11 @@ private fun PrayerTrackingItem(
             Text(
                 text = prayer.timeString,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (isChecked) HomeLightColors.PassedText else HomeLightColors.TextSecondary
+                color = when {
+                    isChecked -> HomeLightColors.PassedText
+                    !isActionAvailable -> HomeLightColors.TextTertiary
+                    else -> HomeLightColors.TextSecondary
+                }
             )
         }
 

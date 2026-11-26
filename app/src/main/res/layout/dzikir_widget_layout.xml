@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- RemoteViews-only home-screen list. Its content is supplied by the local
+     DzikirWidgetRemoteViewsService, so a user can select several Dzikir. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/dzikir_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:orientation="vertical"
+    android:paddingStart="15dp"
+    android:paddingTop="12dp"
+    android:paddingEnd="15dp"
+    android:paddingBottom="12dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:fontFamily="sans"
+        android:letterSpacing="0.08"
+        android:text="ZIKIR PILIHAN"
+        android:textAllCaps="true"
+        android:textColor="@color/widget_mubin_soft_gold"
+        android:textSize="10sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/dzikir_widget_subtitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:ellipsize="end"
+        android:fontFamily="sans"
+        android:maxLines="1"
+        android:textColor="@color/widget_mubin_hero_text_muted"
+        android:textSize="10sp" />
+
+    <ListView
+        android:id="@+id/dzikir_widget_list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="7dp"
+        android:layout_weight="1"
+        android:divider="@android:color/transparent"
+        android:dividerHeight="5dp"
+        android:scrollbars="none" />
+
+    <TextView
+        android:id="@+id/dzikir_widget_empty"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="7dp"
+        android:layout_weight="1"
+        android:fontFamily="sans"
+        android:gravity="center_vertical"
+        android:text="Buka Zikir Harian lalu ketuk Pilih Widget untuk menambahkan zikir di sini."
+        android:textColor="@color/widget_mubin_warm_off_white"
+        android:textSize="12sp" />
+</LinearLayout>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A compact translucent plate keeps the 2x2 countdown legible while its ring
+     and surrounding negative space still reveal the user's launcher wallpaper. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/widget_mubin_countdown_surface" />
+            <corners android:radius="24dp" />
+        </shape>
+    </item>
+    <!-- Android widgets cannot blur wallpaper, so two quiet keylines approximate
+         the reference glass edge without obscuring the launcher wallpaper. -->
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/widget_mubin_transparent_hero_surface" />
+            <stroke android:width="1dp" android:color="@color/widget_mubin_glass_border" />
+            <corners android:radius="24dp" />
+        </shape>
+    </item>
+    <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/widget_mubin_transparent_hero_surface" />
+            <stroke android:width="1dp" android:color="@color/widget_mubin_glass_gold_inset" />
+            <corners android:radius="22dp" />
+        </shape>
+    </item>
+</layer-list>

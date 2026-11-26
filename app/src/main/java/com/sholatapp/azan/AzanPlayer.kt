@@ -3,12 +3,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import com.sholatapp.R
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * Handles playing bundled and custom azan audio.
@@ -16,22 +11,22 @@ import java.net.URL
  */
 class AzanPlayer(private val context: Context) {
 
+    /**
+     * Azan options available in the app.
+     * resourceId: 0 means it's a custom azan (path stored in prefs).
+     */
+    data class AzanOption(
+        val id: String,
+        val name: String,
+        val description: String,
+        val resourceId: Int
+    )
+
     companion object {
         private const val PREFS_NAME = "azan_prefs"
         private const val KEY_SELECTED_AZAN = "selected_azan"
         private const val KEY_CUSTOM_AZAN = "custom_azan_path"
         private const val KEY_AZAN_READY = "azan_ready"
-
-        /**
-         * Azan options available in the app.
-         * resourceId: 0 means it's a custom azan (path stored in prefs).
-         */
-        data class AzanOption(
-            val id: String,
-            val name: String,
-            val description: String,
-            val resourceId: Int
-        )
 
         val ALL_AZAN_OPTIONS = listOf(
             AzanOption(
@@ -95,6 +90,17 @@ class AzanPlayer(private val context: Context) {
     fun hasSelectedAzan(): Boolean {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         return prefs.contains(KEY_SELECTED_AZAN) || prefs.getBoolean(KEY_AZAN_READY, false)
+    }
+
+    /**
+     * Marks the first-run picker as completed while retaining the default azan.
+     * This lets a user skip choosing a voice without returning to onboarding.
+     */
+    fun markAzanPickerCompleted() {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_AZAN_READY, true)
+            .apply()
     }
 
     /**

@@ -1,0 +1,313 @@
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SholatApp - Al-Qur'an</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&amp;family=Cinzel:wght@500;600;700;800&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=Roboto:ital,wght@0,300;0,400;0,500;0,700;1,400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #F5F5F0;
+      color: #1F2E28;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .font-arabic {
+      font-family: 'Amiri', serif;
+    }
+    .star-badge {
+      position: relative;
+      width: 42px;
+      height: 42px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+  </style>
+</head>
+<body class="bg-[#F5F5F0] min-h-screen flex justify-center text-[#1F2E28] antialiased selection:bg-[#E8F0EA]" style="background-color: rgb(247, 244, 238);">
+
+  <!-- Mobile Container (approx 390px - 412px standard android canvas) -->
+  <div class="w-full max-w-[420px] bg-[#F5F5F0] min-h-screen flex flex-col relative pb-28 shadow-xl" style="background-color: rgb(247, 244, 238);">
+
+    <!-- Top Header in #143A2E -->
+    <header class="bg-[#143A2E] text-white pt-4 pb-7 px-5 rounded-b-[24px] shadow-sm" style="background-color: rgb(15, 41, 30);">
+      <!-- Android Status Bar -->
+      
+
+      <!-- Header Title & Subtitle -->
+      <div class="pt-2">
+        <h1 class="text-[28px] font-bold tracking-tight text-white leading-tight" style="font-family: Cinzel, serif; font-weight: 700; letter-spacing: 0.05em;">Al-Qur'an</h1>
+        <p class="text-[13px] font-medium text-[#A8C3B4] mt-1 tracking-normal">114 Surah · 6.236 Ayat&nbsp;</p>
+      </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="px-4 -mt-3 space-y-4">
+
+      <!-- Search Bar -->
+      <div class="relative">
+        <div class="bg-white rounded-[24px] shadow-[0_2px_8px_rgba(0,0,0,0.04)] border border-[#EBEBE6] flex items-center px-4 py-3 gap-3">
+          <svg class="w-5 h-5 text-[#8E9B94] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="7"></circle>
+            <line x1="16.5" y1="16.5" x2="21" y2="21" stroke-linecap="round"></line>
+          </svg>
+          <input type="text" placeholder="Cari surah..." class="w-full bg-transparent text-[14px] text-[#1F2E28] placeholder-[#8E9B94] focus:outline-none font-medium" readonly="">
+        </div>
+      </div>
+
+      <!-- Highlighted "Continue Reading" Card -->
+      <section class="bg-white rounded-[24px] p-4 border border-[#A97C0E]/40 shadow-[0_3px_12px_rgba(169,124,14,0.06)] flex items-center justify-between gap-3" style="border-color: rgba(212, 175, 55, 0.4); box-shadow: rgba(212, 175, 55, 0.08) 0px 4px 14px;">
+        <div class="flex items-center gap-3.5 min-w-0">
+          <!-- Icon Container -->
+          <div class="w-12 h-12 rounded-2xl bg-[#E8F0EA] flex items-center justify-center shrink-0">
+            <!-- Bookmark Icon in Gold -->
+            <svg class="w-6 h-6 text-[#A97C0E] fill-current" viewBox="0 0 24 24">
+              <path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2z"></path>
+            </svg>
+          </div>
+          <!-- Text Info -->
+          <div class="min-w-0">
+            <h2 class="text-[15px] font-bold text-[#143A2E] leading-snug truncate">Lanjutkan Membaca</h2>
+            <p class="text-[13px] text-[#6B7280] font-medium mt-0.5 truncate">Al-Baqarah · Ayat 255</p>
+          </div>
+        </div>
+
+        <!-- Button Lanjut -->
+        <button class="shrink-0 bg-[#A97C0E] hover:bg-[#956d0b] text-white px-4 py-2 rounded-full text-[13px] font-bold shadow-sm active:scale-95 transition-transform" style="background-color: rgb(212, 175, 55); min-width: 88px; padding: 10px 20px; white-space: nowrap; flex-shrink: 0; display: inline-flex; justify-content: center; align-items: center; font-weight: 700; color: rgb(15, 41, 30);">
+          Lanjut
+        </button>
+      </section>
+
+      <!-- Section Label -->
+      <div class="pt-2 px-1 flex items-center justify-between">
+        <h3 class="text-[15px] font-semibold text-[#143A2E] tracking-tight" style="font-family: Cinzel, serif; font-weight: 700; letter-spacing: 0.05em;">Daftar Surah</h3>
+        <span class="text-xs text-[#8E9B94] font-medium">Urutan Mushaf</span>
+      </div>
+
+      <!-- Surah Cards List -->
+      <div class="space-y-2.5">
+
+        <!-- 1. Al-Fatihah -->
+        <div class="bg-white rounded-[16px] p-3.5 px-4 shadow-[0_2px_6px_rgba(0,0,0,0.03)] border border-[#EBEBE6] flex items-center justify-between gap-3 hover:border-[#143A2E]/20 transition-colors">
+          <div class="flex items-center gap-3.5">
+            <!-- Star Ornament -->
+            <div class="star-badge shrink-0">
+              <svg class="w-10 h-10 text-[#A97C0E]" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8">
+                <!-- 8-pointed star / Islamic Rub el Hizb geometric outline -->
+                <rect x="10" y="10" width="28" height="28" rx="4" transform="rotate(0 24 24)" stroke="#A97C0E"></rect>
+                <rect x="10" y="10" width="28" height="28" rx="4" transform="rotate(45 24 24)" stroke="#A97C0E"></rect>
+              </svg>
+              <span class="absolute inset-0 flex items-center justify-center text-[15px] font-bold text-[#143A2E] font-arabic">١</span>
+            </div>
+            <!-- Surah Metadata -->
+            <div>
+              <h4 class="text-[15px] font-bold text-[#1F2E28] leading-tight">Al-Fatihah</h4>
+              <p class="text-[12px] text-[#6B7280] font-medium mt-0.5">Mekah · 7 ayat</p>
+            </div>
+          </div>
+          <!-- Arabic Name -->
+          <div class="font-arabic text-[22px] font-bold text-[#143A2E] leading-none pt-1">
+            الفاتحة
+          </div>
+        </div>
+
+        <!-- 2. Al-Baqarah -->
+        <div class="bg-white rounded-[16px] p-3.5 px-4 shadow-[0_2px_6px_rgba(0,0,0,0.03)] border border-[#EBEBE6] flex items-center justify-between gap-3 hover:border-[#143A2E]/20 transition-colors">
+          <div class="flex items-center gap-3.5">
+            <div class="star-badge shrink-0">
+              <svg class="w-10 h-10 text-[#A97C0E]" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="10" y="10" width="28" height="28" rx="4" stroke="#A97C0E"></rect>
+                <rect x="10" y="10" width="28" height="28" rx="4" transform="rotate(45 24 24)" stroke="#A97C0E"></rect>
+              </svg>
+              <span class="absolute inset-0 flex items-center justify-center text-[15px] font-bold text-[#143A2E] font-arabic">٢</span>
+            </div>
+            <div>
+              <h4 class="text-[15px] font-bold text-[#1F2E28] leading-tight">Al-Baqarah</h4>
+              <p class="text-[12px] text-[#6B7280] font-medium mt-0.5">Madinah · 286 ayat</p>
+            </div>
+          </div>
+          <div class="font-arabic text-[22px] font-bold text-[#143A2E] leading-none pt-1">
+            البقرة
+          </div>
+        </div>
+
+        <!-- 3. Ali 'Imran -->
+        <div class="bg-white rounded-[16px] p-3.5 px-4 shadow-[0_2px_6px_rgba(0,0,0,0.03)] border border-[#EBEBE6] flex items-center justify-between gap-3 hover:border-[#143A2E]/20 transition-colors">
+          <div class="flex items-center gap-3.5">
+            <div class="star-badge shrink-0">
+              <svg class="w-10 h-10 text-[#A97C0E]" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="10" y="10" width="28" height="28" rx="4" stroke="#A97C0E"></rect>
+                <rect x="10" y="10" width="28" height="28" rx="4" transform="rotate(45 24 24)" stroke="#A97C0E"></rect>
+              </svg>
+              <span class="absolute inset-0 flex items-center justify-center text-[15px] font-bold text-[#143A2E] font-arabic">٣</span>
+            </div>
+            <div>
+              <h4 class="text-[15px] font-bold text-[#1F2E28] leading-tight">Ali 'Imran</h4>
+              <p class="text-[12px] text-[#6B7280] font-medium mt-0.5">Madinah · 200 ayat</p>
+            </div>
+          </div>
+          <div class="font-arabic text-[22px] font-bold text-[#143A2E] leading-none pt-1">
+            آل عمران
+          </div>
+        </div>
+
+        <!-- 4. An-Nisa -->
+        <div class="bg-white rounded-[16px] p-3.5 px-4 shadow-[0_2px_6px_rgba(0,0,0,0.03)] border border-[#EBEBE6] flex items-center justify-between gap-3 hover:border-[#143A2E]/20 transition-colors">
+          <div class="flex items-center gap-3.5">
+            <div class="star-badge shrink-0">
+              <svg class="w-10 h-10 text-[#A97C0E]" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="10" y="10" width="28" height="28" rx="4" stroke="#A97C0E"></rect>
+                <rect x="10" y="10" width="28" height="28" rx="4" transform="rotate(45 24 24)" stroke="#A97C0E"></rect>
+              </svg>
+              <span class="absolute inset-0 flex items-center justify-center text-[15px] font-bold text-[#143A2E] font-arabic">٤</span>
+            </div>
+            <div>
+              <h4 class="text-[15px] font-bold text-[#1F2E28] leading-tight">An-Nisa</h4>
+              <p class="text-[12px] text-[#6B7280] font-medium mt-0.5">Madinah · 176 ayat</p>
+            </div>
+          </div>
+          <div class="font-arabic text-[22px] font-bold text-[#143A2E] leading-none pt-1">
+            النساء
+          </div>
+        </div>
+
+        <!-- 5. Al-Ma'idah -->
+        <div class="bg-white rounded-[16px] p-3.5 px-4 shadow-[0_2px_6px_rgba(0,0,0,0.03)] border border-[#EBEBE6] flex items-center justify-between gap-3 hover:border-[#143A2E]/20 transition-colors">
+          <div class="flex items-center gap-3.5">
+            <div class="star-badge shrink-0">
+              <svg class="w-10 h-10 text-[#A97C0E]" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="10" y="10" width="28" height="28" rx="4" stroke="#A97C0E"></rect>
+                <rect x="10" y="10" width="28" height="28" rx="4" transform="rotate(45 24 24)" stroke="#A97C0E"></rect>
+              </svg>
+              <span class="absolute inset-0 flex items-center justify-center text-[15px] font-bold text-[#143A2E] font-arabic">٥</span>
+            </div>
+            <div>
+              <h4 class="text-[15px] font-bold text-[#1F2E28] leading-tight">Al-Ma'idah</h4>
+              <p class="text-[12px] text-[#6B7280] font-medium mt-0.5">Madinah · 120 ayat</p>
+            </div>
+          </div>
+          <div class="font-arabic text-[22px] font-bold text-[#143A2E] leading-none pt-1">
+            المائدة
+          </div>
+        </div>
+
+        <!-- 6. Al-An'am -->
+        <div class="bg-white rounded-[16px] p-3.5 px-4 shadow-[0_2px_6px_rgba(0,0,0,0.03)] border border-[#EBEBE6] flex items-center justify-between gap-3 hover:border-[#143A2E]/20 transition-colors">
+          <div class="flex items-center gap-3.5">
+            <div class="star-badge shrink-0">
+              <svg class="w-10 h-10 text-[#A97C0E]" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="10" y="10" width="28" height="28" rx="4" stroke="#A97C0E"></rect>
+                <rect x="10" y="10" width="28" height="28" rx="4" transform="rotate(45 24 24)" stroke="#A97C0E"></rect>
+              </svg>
+              <span class="absolute inset-0 flex items-center justify-center text-[15px] font-bold text-[#143A2E] font-arabic">٦</span>
+            </div>
+            <div>
+              <h4 class="text-[15px] font-bold text-[#1F2E28] leading-tight">Al-An'am</h4>
+              <p class="text-[12px] text-[#6B7280] font-medium mt-0.5">Mekah · 165 ayat</p>
+            </div>
+          </div>
+          <div class="font-arabic text-[22px] font-bold text-[#143A2E] leading-none pt-1">
+            الأنعام
+          </div>
+        </div>
+
+        <!-- 7. Al-A'raf -->
+        <div class="bg-white rounded-[16px] p-3.5 px-4 shadow-[0_2px_6px_rgba(0,0,0,0.03)] border border-[#EBEBE6] flex items-center justify-between gap-3 hover:border-[#143A2E]/20 transition-colors">
+          <div class="flex items-center gap-3.5">
+            <div class="star-badge shrink-0">
+              <svg class="w-10 h-10 text-[#A97C0E]" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="10" y="10" width="28" height="28" rx="4" stroke="#A97C0E"></rect>
+                <rect x="10" y="10" width="28" height="28" rx="4" transform="rotate(45 24 24)" stroke="#A97C0E"></rect>
+              </svg>
+              <span class="absolute inset-0 flex items-center justify-center text-[15px] font-bold text-[#143A2E] font-arabic">٧</span>
+            </div>
+            <div>
+              <h4 class="text-[15px] font-bold text-[#1F2E28] leading-tight">Al-A'raf</h4>
+              <p class="text-[12px] text-[#6B7280] font-medium mt-0.5">Mekah · 206 ayat</p>
+            </div>
+          </div>
+          <div class="font-arabic text-[22px] font-bold text-[#143A2E] leading-none pt-1">
+            الأعراف
+          </div>
+        </div>
+
+      </div>
+    </main>
+
+    <!-- Fixed Bottom Navigation Bar (White, 5 tabs, Beranda active in dark green) -->
+    <nav class="fixed bottom-0 left-0 right-0 max-w-[420px] mx-auto bg-white border-t border-[#EBEBE6] py-2 px-3 shadow-[0_-4px_16px_rgba(0,0,0,0.04)] z-50">
+      <div class="flex items-center justify-around">
+        
+        <!-- 1. Beranda (Active) -->
+        <button class="flex flex-col items-center justify-center group flex-1">
+          <div class="w-12 h-7 rounded-full bg-[#E8F0EA] flex items-center justify-center transition-colors">
+            <!-- Home Icon -->
+            <svg class="w-5 h-5 text-[#143A2E] fill-current" viewBox="0 0 24 24">
+              <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"></path>
+            </svg>
+          </div>
+          <span class="text-[11px] font-bold text-[#143A2E] mt-1">Beranda</span>
+        </button>
+
+        <!-- 2. Salat -->
+        <button class="flex flex-col items-center justify-center group flex-1">
+          <div class="w-12 h-7 rounded-full flex items-center justify-center text-[#8E9B94] hover:text-[#143A2E] transition-colors">
+            <!-- Clock/Mosque Icon -->
+            <svg class="w-5 h-5 stroke-current" fill="none" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="9"></circle>
+              <polyline points="12 7 12 12 15 15"></polyline>
+            </svg>
+          </div>
+          <span class="text-[11px] font-medium text-[#8E9B94] mt-1">Salat</span>
+        </button>
+
+        <!-- 3. Zikir -->
+        <button class="flex flex-col items-center justify-center group flex-1">
+          <div class="w-12 h-7 rounded-full flex items-center justify-center text-[#8E9B94] hover:text-[#143A2E] transition-colors">
+            <!-- Beads / Sparkle Icon -->
+            <svg class="w-5 h-5 stroke-current" fill="none" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"></path>
+            </svg>
+          </div>
+          <span class="text-[11px] font-medium text-[#8E9B94] mt-1">Zikir</span>
+        </button>
+
+        <!-- 4. Puasa -->
+        <button class="flex flex-col items-center justify-center group flex-1">
+          <div class="w-12 h-7 rounded-full flex items-center justify-center text-[#8E9B94] hover:text-[#143A2E] transition-colors">
+            <!-- Crescent Moon Icon -->
+            <svg class="w-5 h-5 stroke-current" fill="none" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </div>
+          <span class="text-[11px] font-medium text-[#8E9B94] mt-1">Puasa</span>
+        </button>
+
+        <!-- 5. Pengaturan -->
+        <button class="flex flex-col items-center justify-center group flex-1">
+          <div class="w-12 h-7 rounded-full flex items-center justify-center text-[#8E9B94] hover:text-[#143A2E] transition-colors">
+            <!-- Gear Icon -->
+            <svg class="w-5 h-5 stroke-current" fill="none" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </div>
+          <span class="text-[11px] font-medium text-[#8E9B94] mt-1">Pengaturan</span>
+        </button>
+
+      </div>
+    </nav>
+
+  </div>
+
+
+
+
+
+
+
+
+</body></html>

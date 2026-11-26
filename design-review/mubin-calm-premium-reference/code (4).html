@@ -1,0 +1,411 @@
+<!DOCTYPE html><html lang="id"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Mubin - Puasa</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&amp;family=Cinzel:wght@500;600;700;800&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=Roboto:ital,wght@0,300;0,400;0,500;0,700;1,400&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            cinzel: ['Cinzel', 'serif'],
+            arabic: ['Amiri', 'serif'],
+            roboto: ['Roboto', 'sans-serif'],
+          },
+          colors: {
+            appbg: '#F7F4EE',
+            primary: '#0F291E',
+            'primary-dark': '#0B2017',
+            hero: '#0F291E',
+            gold: '#D4AF37',
+            'gold-dark': '#C5A028',
+            'gold-light': '#F5E6C4',
+            'success-tint': '#E8F5E9',
+            'success-text': '#1B5E20',
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #ECEAE4;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 16px 0;
+      -webkit-font-smoothing: antialiased;
+    }
+    .app-frame {
+      width: 100%;
+      max-width: 390px;
+      min-height: 844px;
+      background-color: #F7F4EE;
+      border-radius: 36px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      box-shadow: 0 25px 50px -12px rgba(15, 41, 30, 0.18), 0 0 0 1px rgba(0,0,0,0.06);
+    }
+    .hide-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .hide-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+    .material-symbols-outlined.fill-1 {
+      font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+    }
+  </style>
+</head>
+<body>
+<div class="app-frame">
+<!-- Android Status Bar Placeholder -->
+
+<!-- Scrollable Content -->
+<div class="flex-1 overflow-y-auto hide-scrollbar px-4 pb-28 pt-2">
+<!-- 1. PAGE TITLE & BRANDING -->
+<div class="mb-4 px-1">
+<div class="flex items-center justify-between">
+<div class="flex items-center space-x-3">
+<div class="w-9 h-9 rounded-xl bg-white flex items-center justify-center shadow-xs shrink-0 border border-[#143A2E]/10 p-1"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-[#0F291E]"><path d="M12 2C12 2 12.8 6.2 14.5 7.8C16.2 9.5 20.5 10.2 20.5 10.2C20.5 10.2 16.2 11 14.5 12.7C12.8 14.3 12 18.5 12 18.5C12 18.5 11.2 14.3 9.5 12.7C7.8 11 3.5 10.2 3.5 10.2C3.5 10.2 7.8 9.5 9.5 7.8C11.2 6.2 12 2 12 2Z" fill="#0F291E"></path><circle cx="18.5" cy="5.5" r="1.8" fill="#D4AF37"></circle></svg></div>
+<div>
+
+<h1 class="text-xl font-bold text-[#0F291E] tracking-wider font-cinzel" style="font-family: Cinzel, serif; font-weight: 700; letter-spacing: 0.05em; font-size: 1.25rem; color: rgb(15, 41, 30);">PUASA</h1>
+</div>
+</div>
+
+</div>
+</div>
+<!-- 2. HERO CARD -->
+<div class="bg-[#0F291E] rounded-3xl p-5 text-white shadow-lg relative overflow-hidden mb-4 border border-[#143A2E]/40">
+<!-- Top Row -->
+<div class="flex justify-between items-center mb-3">
+<div>
+<span class="inline-block text-[11px] font-bold tracking-widest text-[#D4AF37] uppercase">MENUJU BERBUKA</span>
+</div>
+<!-- Hijri Chip -->
+<div class="bg-white/10 backdrop-blur-md px-3 py-1 rounded-full text-[11px] font-medium text-emerald-100/90 border border-white/10">
+          13 Rabiul Awal 1447 H
+        </div>
+</div>
+<!-- Target Time Header -->
+<div class="flex items-baseline justify-between mb-4">
+<div>
+<span class="text-xs text-emerald-200/90 font-medium">Buka Puasa Hari Ini</span>
+</div>
+<div class="text-right">
+<span class="text-xs text-emerald-200/80 mr-1.5">Maghrib</span>
+<span class="text-3xl font-light tracking-tight text-white">17:52</span>
+<span class="text-[10px] text-emerald-200/70 ml-0.5 font-medium">WIB</span>
+</div>
+</div>
+<!-- Countdown in 3 White Rounded Boxes -->
+<div class="grid grid-cols-3 gap-2.5 mb-4">
+<!-- Jam -->
+<div class="bg-white rounded-2xl py-2.5 px-2 flex items-center justify-center shadow-sm">
+<div class="flex items-baseline space-x-1.5">
+<span class="text-2xl font-black tracking-tight text-[#0F291E]">04</span>
+<span class="text-neutral-300 font-light text-sm">|</span>
+<span class="text-[10px] font-bold text-neutral-500 uppercase tracking-wider">JAM</span>
+</div>
+</div>
+<!-- Menit -->
+<div class="bg-white rounded-2xl py-2.5 px-2 flex items-center justify-center shadow-sm">
+<div class="flex items-baseline space-x-1.5">
+<span class="text-2xl font-black tracking-tight text-[#0F291E]">12</span>
+<span class="text-neutral-300 font-light text-sm">|</span>
+<span class="text-[10px] font-bold text-neutral-500 uppercase tracking-wider">MENIT</span>
+</div>
+</div>
+<!-- Detik -->
+<div class="bg-white rounded-2xl py-2.5 px-2 flex items-center justify-center shadow-sm">
+<div class="flex items-baseline space-x-1.5">
+<span class="text-2xl font-black tracking-tight text-[#0F291E]">47</span>
+<span class="text-neutral-300 font-light text-sm">|</span>
+<span class="text-[10px] font-bold text-neutral-500 uppercase tracking-wider">DETIK</span>
+</div>
+</div>
+</div>
+<!-- Thin Gold Progress Bar -->
+<div class="pt-1">
+<div class="w-full bg-[#081711] h-2 rounded-full overflow-hidden p-0.5 border border-white/5">
+<div class="bg-gradient-to-r from-[#C5A028] to-[#D4AF37] h-full rounded-full transition-all duration-500" style="width: 68%;"></div>
+</div>
+<div class="flex justify-between items-center mt-2 text-[11px]">
+<span class="text-emerald-100/90 font-medium">Waktu puasa terlewati 68%</span>
+<span class="text-[#D4AF37] font-semibold">Subuh 04:31</span>
+</div>
+</div>
+</div>
+<!-- 3. STATUS CARDS (Middle Section) -->
+<div class="space-y-3 mb-4">
+<!-- Completed State Card -->
+<div class="bg-white rounded-2xl p-4 border border-[#143A2E]/[0.08] shadow-sm flex items-center justify-between gap-3">
+<div class="flex items-center space-x-3 min-w-0">
+<div class="w-10 h-10 rounded-full bg-[#1B5E20] flex items-center justify-center text-white shrink-0 shadow-sm">
+<span class="material-symbols-outlined text-xl">check</span>
+</div>
+<div class="min-w-0">
+<div class="font-bold text-sm text-[#0F291E] tracking-tight truncate">Alhamdulillah · Puasa Hari Ini</div>
+<div class="text-[11px] text-neutral-500">Senin, 15 September 2026</div>
+</div>
+</div>
+<span class="bg-[#E8F5E9] border border-emerald-300/60 text-[#1B5E20] text-[11px] font-semibold px-3 py-1 rounded-full shrink-0 shadow-2xs whitespace-nowrap">
+          Sunnah · Senin
+        </span>
+</div>
+<!-- Next Fast Prompt Card -->
+<div class="bg-white rounded-2xl p-4 border border-[#143A2E]/[0.08] shadow-sm flex items-center justify-between gap-3">
+<div class="flex items-center space-x-3 min-w-0">
+<div class="w-10 h-10 rounded-full border-2 border-dashed border-neutral-300 flex items-center justify-center text-neutral-400 shrink-0">
+<span class="material-symbols-outlined text-lg">radio_button_unchecked</span>
+</div>
+<div class="min-w-0">
+<div class="font-semibold text-sm text-[#0F291E] tracking-tight truncate">Tandai puasa hari ini</div>
+<div class="text-[11px] text-neutral-400">Kamis, 18 September 2026</div>
+</div>
+</div>
+<button class="bg-[#F7F4EE] hover:bg-[#EFECE4] text-[#0F291E] text-xs font-bold px-4 py-2 rounded-xl transition-colors shrink-0 border border-[#143A2E]/10 active:scale-95 inline-flex items-center justify-center whitespace-nowrap" style="white-space: nowrap; min-width: 72px; padding: 8px 16px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;">Catat</button>
+</div>
+</div>
+<!-- 4. CALENDAR CARD -->
+<div class="bg-white rounded-3xl p-5 border border-[#143A2E]/[0.08] shadow-sm mb-4">
+<!-- Month & Navigation Header -->
+<div class="flex justify-between items-center mb-4">
+<h2 class="font-bold text-[#0F291E] text-base tracking-wider font-cinzel uppercase" style="font-family: Cinzel, serif; font-weight: 700;">KALENDER PUASA</h2>
+<div class="flex items-center space-x-2">
+<button aria-label="Bulan sebelumnya" class="w-7 h-7 rounded-full flex items-center justify-center hover:bg-neutral-100 text-[#0F291E] transition-colors">
+<span class="material-symbols-outlined text-sm font-bold">chevron_left</span>
+</button>
+<span class="text-xs font-bold text-[#0F291E]">September 2026</span>
+<button aria-label="Bulan berikutnya" class="w-7 h-7 rounded-full flex items-center justify-center hover:bg-neutral-100 text-[#0F291E] transition-colors">
+<span class="material-symbols-outlined text-sm font-bold">chevron_right</span>
+</button>
+</div>
+</div>
+<!-- 7 Column Day Headers -->
+<div class="grid grid-cols-7 text-center text-[11px] font-bold text-neutral-400 mb-2.5">
+<span>S</span>
+<span>S</span>
+<span>R</span>
+<span>K</span>
+<span class="text-[#C5A028]">J</span>
+<span>S</span>
+<span>M</span>
+</div>
+<!-- 7 Column Day Grid (~5 weeks) -->
+<div class="grid grid-cols-7 gap-y-2 text-center text-xs font-medium">
+<!-- Week 1 -->
+<span class="text-neutral-300 py-1">31</span>
+<span class="py-1 text-neutral-700">1</span>
+<span class="py-1 text-neutral-700">2</span>
+<div class="flex justify-center items-center">
+<span class="w-7 h-7 rounded-full bg-[#143A2E] text-white font-bold flex items-center justify-center text-xs shadow-2xs">3</span>
+</div>
+<span class="py-1 text-[#C5A028] font-semibold">4</span>
+<span class="py-1 text-neutral-700">5</span>
+<span class="py-1 text-neutral-700">6</span>
+<!-- Week 2 -->
+<div class="flex justify-center items-center">
+<span class="w-7 h-7 rounded-full bg-[#143A2E] text-white font-bold flex items-center justify-center text-xs shadow-2xs">7</span>
+</div>
+<span class="py-1 text-neutral-700">8</span>
+<span class="py-1 text-neutral-700">9</span>
+<div class="flex justify-center items-center">
+<span class="w-7 h-7 rounded-full bg-[#143A2E] text-white font-bold flex items-center justify-center text-xs shadow-2xs">10</span>
+</div>
+<div class="flex justify-center items-center">
+<span class="w-7 h-7 rounded-full bg-[#143A2E] text-white font-bold flex items-center justify-center text-xs shadow-2xs">11</span>
+</div>
+<div class="flex justify-center items-center">
+<span class="w-7 h-7 rounded-full bg-[#143A2E] text-white font-bold flex items-center justify-center text-xs shadow-2xs">12</span>
+</div>
+<div class="flex justify-center items-center">
+<span class="w-7 h-7 rounded-full bg-[#143A2E] text-white font-bold flex items-center justify-center text-xs shadow-2xs">13</span>
+</div>
+<!-- Week 3 -->
+<div class="flex justify-center items-center">
+<span class="w-7 h-7 rounded-full bg-[#143A2E] text-white font-bold flex items-center justify-center text-xs shadow-2xs">14</span>
+</div>
+<!-- Today (Gold ring) -->
+<div class="flex justify-center items-center">
+<span class="w-7 h-7 rounded-full border-2 border-[#D4AF37] text-neutral-900 font-extrabold flex items-center justify-center text-xs bg-[#F5E6C4]/30 shadow-2xs">15</span>
+</div>
+<span class="py-1 text-neutral-700">16</span>
+<div class="flex justify-center items-center">
+<span class="w-7 h-7 rounded-full border border-[#D4AF37] text-[#C5A028] font-bold flex items-center justify-center text-xs">17</span>
+</div>
+<span class="py-1 text-[#C5A028] font-semibold">18</span>
+<span class="py-1 text-neutral-700">19</span>
+<span class="py-1 text-neutral-700">20</span>
+<!-- Week 4 -->
+<div class="flex justify-center items-center">
+<span class="w-7 h-7 rounded-full border border-[#D4AF37] text-[#C5A028] font-bold flex items-center justify-center text-xs">21</span>
+</div>
+<span class="py-1 text-neutral-700">22</span>
+<span class="py-1 text-neutral-700">23</span>
+<div class="flex justify-center items-center">
+<span class="w-7 h-7 rounded-full border border-[#D4AF37] text-[#C5A028] font-bold flex items-center justify-center text-xs">24</span>
+</div>
+<span class="py-1 text-[#C5A028] font-semibold">25</span>
+<span class="py-1 text-neutral-700">26</span>
+<span class="py-1 text-neutral-700">27</span>
+<!-- Week 5 -->
+<div class="flex justify-center items-center">
+<span class="w-7 h-7 rounded-full border border-[#D4AF37] text-[#C5A028] font-bold flex items-center justify-center text-xs">28</span>
+</div>
+<span class="py-1 text-neutral-700">29</span>
+<span class="py-1 text-neutral-700">30</span>
+<span class="text-neutral-300 py-1">1</span>
+<span class="text-neutral-300 py-1">2</span>
+<span class="text-neutral-300 py-1">3</span>
+<span class="text-neutral-300 py-1">4</span>
+</div>
+<!-- Legend Row -->
+<div class="flex items-center justify-center space-x-4 pt-3.5 mt-3.5 border-t border-neutral-100 text-[11px] text-neutral-600">
+<div class="flex items-center space-x-1.5">
+<span class="w-2.5 h-2.5 rounded-full bg-[#143A2E] inline-block"></span>
+<span>Puasa</span>
+</div>
+<div class="flex items-center space-x-1.5">
+<span class="w-2.5 h-2.5 rounded-full border-2 border-[#D4AF37] inline-block"></span>
+<span>Hari ini</span>
+</div>
+<div class="flex items-center space-x-1.5">
+<span class="w-2.5 h-2.5 rounded-full border border-[#D4AF37] inline-block"></span>
+<span>Puasa sunnah</span>
+</div>
+</div>
+</div>
+<!-- 5. SCHEDULE CARD -->
+<div class="bg-white rounded-2xl p-4 border border-[#143A2E]/[0.08] shadow-sm mb-4">
+<div class="flex justify-between items-center mb-3">
+<h2 class="font-bold text-[#0F291E] text-sm tracking-tight">Puasa Sunnah Bulan Ini</h2>
+<span class="text-[11px] font-bold text-[#0F291E] bg-[#E8F5E9] px-2 py-0.5 rounded-full">5 Hari Lagi</span>
+</div>
+<div class="flex flex-wrap gap-2">
+<span class="inline-flex items-center bg-[#FDF9F0] border border-[#E9D9B2] text-[#8C6306] text-xs font-semibold px-2.5 py-1.5 rounded-xl shadow-2xs">
+          Sen 3
+        </span>
+<span class="inline-flex items-center bg-[#FDF9F0] border border-[#E9D9B2] text-[#8C6306] text-xs font-semibold px-2.5 py-1.5 rounded-xl shadow-2xs">
+          Kam 6
+        </span>
+<span class="inline-flex items-center bg-[#FDF9F0] border border-[#E9D9B2] text-[#8C6306] text-xs font-semibold px-2.5 py-1.5 rounded-xl shadow-2xs">
+          Sen 10
+        </span>
+<span class="inline-flex items-center bg-[#FDF9F0] border border-[#E9D9B2] text-[#8C6306] text-xs font-semibold px-2.5 py-1.5 rounded-xl shadow-2xs">
+          Kam 13
+        </span>
+<span class="inline-flex items-center bg-[#F5E6C4]/60 border border-[#D4AF37]/70 text-[#735105] text-xs font-bold px-3 py-1.5 rounded-xl shadow-2xs">
+          Sel 11–13 Ayyamul Bidh
+        </span>
+</div>
+</div>
+<!-- 6. STATISTICS CARD -->
+<div class="bg-white rounded-2xl p-4 border border-[#143A2E]/[0.08] shadow-sm mb-4">
+<div class="flex justify-between items-center mb-3">
+<h2 class="font-bold text-[#0F291E] text-sm tracking-wider font-cinzel uppercase" style="font-family: Cinzel, serif; font-weight: 700;">STATISTIK</h2>
+<span class="text-[11px] text-neutral-400 font-medium">Target 2026: 180 hari</span>
+</div>
+<!-- 3 Columns divided by thin dividers -->
+<div class="grid grid-cols-3 divide-x divide-neutral-100 text-center py-1">
+<div class="px-2">
+<div class="text-2xl font-black text-[#0F291E] tracking-tight">12</div>
+<div class="text-[11px] font-medium text-neutral-500 mt-0.5">Bulan Ini</div>
+</div>
+<div class="px-2">
+<div class="text-2xl font-black text-[#0F291E] tracking-tight">148</div>
+<div class="text-[11px] font-medium text-neutral-500 mt-0.5">Total</div>
+</div>
+<div class="px-2">
+<div class="text-2xl font-black text-[#0F291E] tracking-tight">1.024</div>
+<div class="text-[11px] font-medium text-neutral-500 mt-0.5">Tahun Ini</div>
+</div>
+</div>
+<!-- Thin Gold Progress Bar -->
+<div class="mt-3.5 pt-2.5 border-t border-neutral-100">
+<div class="w-full bg-neutral-100 h-2 rounded-full overflow-hidden p-0.5">
+<div class="bg-gradient-to-r from-[#C5A028] to-[#D4AF37] h-full rounded-full transition-all" style="width: 82%;"></div>
+</div>
+<div class="flex justify-between items-center mt-1.5 text-[10px] text-neutral-400">
+<span>82% dari target sunnah tahunan</span>
+<span class="text-[#C5A028] font-bold">Tercapai 148 / 180</span>
+</div>
+</div>
+</div>
+<!-- 7. DUA CARD -->
+<div class="bg-white rounded-2xl p-4 border border-[#143A2E]/[0.08] shadow-sm mb-2">
+<div class="flex justify-between items-center mb-3">
+<h2 class="font-bold text-[#0F291E] text-sm tracking-wider font-cinzel uppercase" style="font-family: Cinzel, serif; font-weight: 700;">NIAT &amp; DOA</h2>
+<span class="text-xs text-[#0F291E] font-bold hover:underline cursor-pointer flex items-center">Lihat Semua <span class="material-symbols-outlined text-sm ml-0.5">chevron_right</span></span>
+</div>
+<div class="grid grid-cols-2 gap-2.5">
+<!-- Niat Puasa Chip Button -->
+<button class="flex items-center space-x-2.5 border border-neutral-200/80 hover:border-[#0F291E]/30 bg-[#FAFAF8] p-3 rounded-2xl transition-all text-left active:scale-[0.98]">
+<div class="w-8 h-8 rounded-full bg-[#E8F5E9] text-[#1B5E20] flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[18px]">menu_book</span>
+</div>
+<span class="text-xs font-bold text-neutral-800">Niat Puasa</span>
+</button>
+<!-- Doa Berbuka Chip Button -->
+<button class="flex items-center space-x-2.5 border border-neutral-200/80 hover:border-[#D4AF37]/50 bg-[#FAFAF8] p-3 rounded-2xl transition-all text-left active:scale-[0.98]">
+<div class="w-8 h-8 rounded-full bg-amber-50 text-[#C5A028] flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[18px]">nights_stay</span>
+</div>
+<span class="text-xs font-bold text-neutral-800">Doa Berbuka</span>
+</button>
+</div>
+</div>
+</div>
+<!-- 8. BOTTOM NAVIGATION BAR (Fixed Material 3, 5 tabs, Puasa ACTIVE) -->
+<div class="absolute bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-[#143A2E]/[0.08] px-2 py-2 flex justify-around items-center z-20 shadow-lg">
+<!-- Beranda -->
+<a class="flex flex-col items-center py-1 px-3 text-neutral-500 hover:text-neutral-800 transition-colors" href="#">
+<span class="material-symbols-outlined text-xl mb-0.5">home</span>
+<span class="text-[10px] font-medium tracking-tight">Beranda</span>
+</a>
+<!-- Salat -->
+<a class="flex flex-col items-center py-1 px-3 text-neutral-500 hover:text-neutral-800 transition-colors" href="#">
+<span class="material-symbols-outlined text-xl mb-0.5">schedule</span>
+<span class="text-[10px] font-medium tracking-tight">Salat</span>
+</a>
+<!-- Zikir -->
+<a class="flex flex-col items-center py-1 px-3 text-neutral-500 hover:text-neutral-800 transition-colors" href="#">
+<span class="material-symbols-outlined text-xl mb-0.5">touch_app</span>
+<span class="text-[10px] font-medium tracking-tight">Zikir</span>
+</a>
+<!-- Puasa (ACTIVE) -->
+<a class="flex flex-col items-center py-0.5 px-3 text-[#0F291E] relative" href="#">
+<div class="w-12 h-7 bg-[#E8F5E9] rounded-full flex items-center justify-center mb-0.5 shadow-2xs">
+<span class="material-symbols-outlined fill-1 text-[19px] text-[#0F291E]">nights_stay</span>
+</div>
+<span class="text-[10px] font-extrabold tracking-tight text-[#0F291E]">Puasa</span>
+</a>
+<!-- Pengaturan -->
+<a class="flex flex-col items-center py-1 px-3 text-neutral-500 hover:text-neutral-800 transition-colors" href="#">
+<span class="material-symbols-outlined text-xl mb-0.5">settings</span>
+<span class="text-[10px] font-medium tracking-tight">Pengaturan</span>
+</a>
+</div>
+</div>
+
+
+
+
+
+
+</body></html>

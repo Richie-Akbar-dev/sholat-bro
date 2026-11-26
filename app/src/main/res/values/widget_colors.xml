@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mubin color tokens for XML-backed RemoteViews surfaces. Canvas draws use
+     WidgetMubinPalette to avoid resource lookups in static bitmap helpers. -->
+<resources>
+    <color name="widget_mubin_deep_forest">#0F291E</color>
+    <color name="widget_mubin_hero_surface">#17382B</color>
+    <color name="widget_mubin_soft_gold">#D4AF37</color>
+    <color name="widget_mubin_gold_light">#F5D061</color>
+    <color name="widget_mubin_warm_off_white">#F4F1EA</color>
+    <color name="widget_mubin_hero_text_muted">#C7DBD1</color>
+    <color name="widget_mubin_glass_white">#1FFFFFFF</color>
+    <color name="widget_mubin_glass_border">#2EFFFFFF</color>
+    <color name="widget_mubin_transparent_hero_surface">#0017382B</color>
+    <color name="widget_mubin_keyline_gold">#4DD4AF37</color>
+    <color name="widget_mubin_keyline_gold_medium">#66D4AF37</color>
+    <color name="widget_mubin_keyline_gold_strong">#99D4AF37</color>
+    <color name="widget_mubin_countdown_surface">#610F291E</color>
+    <color name="widget_mubin_glass_gold_inset">#26D4AF37</color>
+    <color name="widget_mubin_label_surface">#2417382B</color>
+    <color name="widget_mubin_text_shadow">#99000000</color>
+    <color name="widget_mubin_checked_surface">#38D4AF37</color>
+</resources>

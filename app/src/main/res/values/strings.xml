@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">SholatApp</string>
+    <string name="app_name">Mubin</string>
     <string name="fajr">Subuh</string>
     <string name="sunrise">Syuruq</string>
     <string name="dhuhr">Dzuhur</string>
@@ -18,6 +18,11 @@
     <string name="alarm_enabled">Alarm diaktifkan</string>
     <string name="alarm_disabled">Alarm dinonaktifkan</string>
     <string name="detecting_location">Mendeteksi lokasi...</string>
-    <string name="countdown_format">%02d:%02d:%02d</string>
-    <string name="widget_description">Widget waktu sholat berikutnya dengan jam analog dan kutipan motivasi</string>
+    <string name="countdown_format">%1$02d:%2$02d:%3$02d</string>
+    <string name="widget_description">Widget waktu sholat berikutnya dengan jam analog dan Mahfudzot Arab</string>
+    <string name="countdown_widget_description">Widget countdown transparan untuk sisa waktu salat aktif atau jadwal berikutnya</string>
+    <string name="widget_analog_clock_description">Jam analog dan penanda dua waktu salat berikutnya</string>
+    <string name="widget_countdown_ring_description">Cincin sisa waktu salat</string>
+    <string name="widget_prayer_eyebrow">Salat berikutnya</string>
+    <string name="dzikir_widget_description">Widget daftar Zikir pilihan yang tersimpan lokal</string>
 </resources>

@@ -1,809 +1,885 @@
 package com.sholatapp.ui.screens
 
-import androidx.compose.animation.core.*
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.LocationOff
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import com.sholatapp.R
 import com.sholatapp.model.PrayerInfo
-import com.sholatapp.ui.theme.DarkColors
+import com.sholatapp.model.PrayerSchedule
+import com.sholatapp.ui.theme.MubinColors
 import com.sholatapp.viewmodel.PrayerViewModel
 import com.sholatapp.viewmodel.UiState
 import java.util.Calendar
-import kotlin.math.*
+import java.util.TimeZone
+import kotlin.math.cos
+import kotlin.math.sin
 
-/**
- * Waktu periode untuk menentukan background gambar.
- * PAGI: Subuh sampai sebelum Dzuhur
- * SIANG: Dzuhur sampai sebelum Ashar
- * SENJA: Ashar sampai Isya
- * MALAM: Setelah Isya sampai Subuh
- */
-enum class TimePeriod(val label: String) {
-    PAGI("Pagi"),
-    SIANG("Siang"),
-    SENJA("Senja"),
-    MALAM("Malam")
+private const val SALAT_WEEK_DAY_COUNT = 7
+
+private object SalatColors {
+    val Background = MubinColors.DeepForest
+    val HeroSurface = MubinColors.HeroSurface
+    val Gold = MubinColors.SoftGold
+    val GoldLight = Color(0xFFF2DB8D)
+    val TextOnDark = Color(0xFFF9FAF8)
+    val TextMuted = Color(0xFFC7DBD1)
+    val Card = MubinColors.HeroSurface
+    val CardMuted = MubinColors.HeroSurfaceMuted
+    val CardBorder = MubinColors.SoftGold.copy(alpha = 0.24f)
+    val InactiveBorder = Color.White.copy(alpha = 0.12f)
 }
 
-/**
- * Menentukan periode waktu berdasarkan jadwal sholat dan waktu saat ini.
- */
-private fun getTimePeriod(schedule: com.sholatapp.model.PrayerSchedule?): TimePeriod {
-    if (schedule == null) return TimePeriod.MALAM
-    val cal = Calendar.getInstance()
-    val currentSeconds = cal.get(Calendar.HOUR_OF_DAY) * 3600 +
-        cal.get(Calendar.MINUTE) * 60 + cal.get(Calendar.SECOND)
+internal data class SalatDayOption(
+    val offset: Int,
+    val startOfDayMillis: Long,
+    val dayLabel: String,
+    val dateLabel: String,
+    val fullLabel: String
+)
 
-    // PAGI: setelah Subuh, sebelum Dzuhur
-    // SIANG: setelah Dzuhur, sebelum Ashar
-    // SENJA: setelah Ashar, sebelum/sesudah Isya
-    // MALAM: setelah Isya, sebelum Subuh
-    return when {
-        currentSeconds < schedule.fajr.totalSeconds -> TimePeriod.MALAM
-        currentSeconds < schedule.dhuhr.totalSeconds -> TimePeriod.PAGI
-        currentSeconds < schedule.asr.totalSeconds -> TimePeriod.SIANG
-        currentSeconds < schedule.isha.totalSeconds -> TimePeriod.SENJA
-        else -> TimePeriod.MALAM
-    }
-}
-
-/**
- * URL gambar background untuk setiap periode waktu.
- * Diambil dari Pinterest via oEmbed — resolusi penuh (originals).
- */
-private object SalatBackgrounds {
-    // Pagi: gambar masjid pagi — https://pin.it/66Y17Krlc
-    // (pin ini sudah berisi 2 gambar yang digabung menjadi 1 komposit)
-    val PAGI_MAIN = "https://i.pinimg.com/originals/95/47/8b/95478ba93b40f1b1cd3bf753fb231538.jpg"
-    val PAGI_OVERLAY: String? = null // Tidak perlu overlay kedua, pin sudah komposit
-
-    // Siang: 1 gambar — https://pin.it/1i627AH4f
-    val SIANG = "https://i.pinimg.com/originals/b6/5e/a0/b65ea0f9aa98c5759b28533a3d7e1b13.jpg"
-
-    // Senja: 1 gambar — https://pin.it/7bV5qysVW
-    val SENJA = "https://i.pinimg.com/originals/6a/18/4b/6a184b782a26bb1ba5d5ab563a01fb28.jpg"
-
-    // Malam: 1 gambar — https://pin.it/6rS9dbORX
-    val MALAM = "https://i.pinimg.com/originals/44/04/2d/44042d86d7134f565d32e09d3ba6cd15.jpg"
-}
-
-/**
- * Warna aksen per periode — semua tetap dalam skema hijau + emas aplikasi.
- */
-private object SalatPeriodColors {
-    val Green = Color(0xFF1B4D3E)
-    val Gold = Color(0xFFD4AF37)
-    val GoldLight = Color(0xFFFFD54F)
-    val White = Color(0xFFFFFFFF)
-    val GreenDark = Color(0xFF143A2E)
-    val TextOnBg = Color(0xFFFFFFFF)
-    val TextMuted = Color(0xFFB0BEC5)
-    val SurfaceOverlay = Color(0xCC0A1A0A) // semi-transparent dark
-    val CardBg = Color(0xB3112211) // semi-transparent dark green
-    val CardBorder = Color(0x33D4AF37) // subtle gold border
-}
-
+/** Production wrapper. Device location and ticking state remain in the ViewModel. */
 @Composable
 fun SalatScreen(
-    viewModel: PrayerViewModel
+    viewModel: PrayerViewModel,
+    onRefreshLocation: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val schedule = uiState.prayerSchedule
-    val timePeriod = remember(schedule) { getTimePeriod(schedule) }
+    SalatScreenContent(
+        uiState = uiState,
+        onRefreshLocation = onRefreshLocation
+    )
+}
 
-    // Background images based on time period
-    val bgImageMain = remember(timePeriod) {
-        when (timePeriod) {
-            TimePeriod.PAGI -> SalatBackgrounds.PAGI_MAIN
-            TimePeriod.SIANG -> SalatBackgrounds.SIANG
-            TimePeriod.SENJA -> SalatBackgrounds.SENJA
-            TimePeriod.MALAM -> SalatBackgrounds.MALAM
-        }
+/**
+ * Stateless visual surface used by both production and debug-only previews.
+ * The date strip derives alternate days locally; it never starts GPS, alarms,
+ * audio, or a ViewModel from a preview.
+ */
+@Composable
+internal fun SalatScreenContent(
+    uiState: UiState,
+    onRefreshLocation: () -> Unit
+) {
+    val currentSchedule = uiState.prayerSchedule
+    val scheduleTimeZone = currentSchedule?.timeZone ?: TimeZone.getDefault()
+    val todayKey = currentSchedule?.currentDateKey().orEmpty()
+    val dayOptions = remember(scheduleTimeZone.id, todayKey) {
+        buildSalatWeek(scheduleTimeZone)
+    }
+    var selectedOffset by remember(scheduleTimeZone.id, todayKey) { mutableIntStateOf(0) }
+    val selectedDay = dayOptions.getOrElse(selectedOffset) { dayOptions.first() }
+
+    LaunchedEffect(todayKey) {
+        selectedOffset = 0
     }
 
-    // Check if we're currently in Subuh time (for animation trigger)
-    val cal = Calendar.getInstance()
-    val currentSeconds = cal.get(Calendar.HOUR_OF_DAY) * 3600 +
-        cal.get(Calendar.MINUTE) * 60 + cal.get(Calendar.SECOND)
-    val isSubuhTime = schedule != null &&
-        currentSeconds >= schedule.fajr.totalSeconds &&
-        currentSeconds < schedule.sunrise.totalSeconds
+    // Monthly schedules are calculated by PrayerViewModel on Dispatchers.IO.
+    // Reading the cached local result here avoids astronomical work during UI
+    // composition and guarantees this strip uses the selected method too.
+    val selectedSchedule = remember(currentSchedule, uiState.monthlySchedule, selectedDay.offset) {
+        when {
+            currentSchedule == null -> null
+            selectedDay.offset == 0 -> currentSchedule
+            else -> uiState.monthlySchedule.getOrNull(selectedDay.offset)
+        }
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(SalatColors.Background)
     ) {
-        // Background image layer
-            AsyncImage(
-                model = bgImageMain,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
+        if (uiState.isLoading && currentSchedule == null) {
+            CircularProgressIndicator(
+                color = SalatColors.Gold,
+                modifier = Modifier.align(Alignment.Center)
             )
-
-        // Dark gradient overlay for readability
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color(0xCC0A1A0A),
-                            Color(0xEE0A1A0A)
-                        ),
-                        endY = 900f
-                    )
-                )
-        )
-        // Top dark overlay for header text
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.35f)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xDD0A1A0A),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-
-        if (uiState.isLoading && schedule == null) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = SalatPeriodColors.Gold)
-            }
         } else {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                // Header with location
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Default.LocationOn,
-                        contentDescription = null,
-                        tint = SalatPeriodColors.Gold,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = uiState.locationAddress,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SalatPeriodColors.TextMuted,
-                        maxLines = 1
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Text(
-                    text = "Jadwal Salat",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = SalatPeriodColors.White,
-                    fontWeight = FontWeight.Bold
+                SalatHeroHeader(
+                    locationAddress = uiState.locationAddress,
+                    dayOptions = dayOptions,
+                    selectedDay = selectedDay,
+                    selectedOffset = selectedOffset,
+                    onSelected = { selectedOffset = it }
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp)
+                ) {
+                    if (currentSchedule != null && selectedSchedule != null) {
+                        SalatClockPanel(
+                            currentSchedule = currentSchedule,
+                            displayedSchedule = selectedSchedule,
+                            selectedDay = selectedDay,
+                            countdownSeconds = uiState.countdownSeconds
+                        )
 
-                if (schedule != null) {
-                    // === SUBUH ANIMATION SECTION ===
-                    if (isSubuhTime) {
-                        SubuhAnimationCard(schedule = schedule)
-                        Spacer(modifier = Modifier.height(16.dp))
-                    }
+                        Spacer(modifier = Modifier.height(18.dp))
 
-                    // === NEXT PRAYER HERO ===
-                    SalatNextPrayerHero(schedule = schedule, uiState = uiState)
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // === CLOCK + CHECKLIST ROW ===
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(200.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Left: Prayer checklist
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            val unchecked = schedule.prayerList.filter {
-                                it.nameKey !in uiState.checkedPrayers
-                            }
-                            if (unchecked.isEmpty()) {
-                                Icon(
-                                    Icons.Default.CheckCircle,
-                                    null,
-                                    tint = SalatPeriodColors.Gold,
-                                    modifier = Modifier.size(40.dp)
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    "Semua sholat\nselesai",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = SalatPeriodColors.Gold
-                                )
-                            } else {
-                                unchecked.forEachIndexed { index, prayer ->
-                                    val isNext = index == 0
-                                    SalatCheckItem(
-                                        prayer = prayer,
-                                        isNext = isNext,
-                                        onCheck = { viewModel.checkPrayer(it) }
-                                    )
-                                }
-                            }
+                        if (selectedDay.offset == 0 && isSubuhWindow(currentSchedule)) {
+                            SubuhAnimationCard(schedule = currentSchedule)
+                            Spacer(modifier = Modifier.height(14.dp))
                         }
 
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = "Jadwal ${selectedDay.fullLabel}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = SalatColors.TextOnDark,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
 
-                        // Right: Analog clock
-                        SalatAnalogClock(
-                            modifier = Modifier.weight(1.2f),
-                            uiState = uiState
+                        PrayerScheduleCard(
+                            schedule = selectedSchedule,
+                            isToday = selectedDay.offset == 0,
+                            checkedPrayers = uiState.checkedPrayers
+                        )
+                    } else {
+                        SalatLocationUnavailable(
+                            message = uiState.errorMessage,
+                            onRetry = onRefreshLocation
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    // === FULL SCHEDULE LIST ===
-                    Text(
-                        text = "Detail Waktu Sholat",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = SalatPeriodColors.White,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = SalatPeriodColors.CardBg
-                        ),
-                        shape = RoundedCornerShape(16.dp),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp, SalatPeriodColors.CardBorder
-                        )
-                    ) {
-                        schedule.allTimes.forEachIndexed { index, prayer ->
-                            val isPassed = prayer.totalSeconds <= currentSeconds
-                            val isChecked = prayer.nameKey in uiState.checkedPrayers
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(
-                                        enabled = !isChecked && prayer.nameKey != "sunrise"
-                                    ) {
-                                        viewModel.checkPrayer(prayer.nameKey)
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (prayer.nameKey == "sunrise") {
-                                    Icon(
-                                        Icons.Default.WbSunny,
-                                        null,
-                                        tint = SalatPeriodColors.Gold,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                } else if (isChecked) {
-                                    Icon(
-                                        Icons.Default.CheckCircle,
-                                        null,
-                                        tint = Color(0xFF4CAF50),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .clip(CircleShape)
-                                            .border(
-                                                width = 1.5.dp,
-                                                color = SalatPeriodColors.CardBorder,
-                                                shape = CircleShape
-                                            )
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(14.dp))
-                                Text(
-                                    text = prayer.name,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = if (isChecked) SalatPeriodColors.TextMuted
-                                    else SalatPeriodColors.White,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = prayer.timeString,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = when {
-                                        isChecked -> SalatPeriodColors.TextMuted
-                                        isPassed && !isChecked -> SalatPeriodColors.TextMuted
-                                        else -> SalatPeriodColors.Gold
-                                    },
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            if (index < schedule.allTimes.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 50.dp),
-                                    color = Color(0x1A1B4D3E)
-                                )
-                            }
-                        }
-                    }
+                    Spacer(modifier = Modifier.height(24.dp))
                 }
-
-                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }
 }
 
-// ==================== SUBUH ANIMATION CARD ====================
-/**
- * Animasi khusus untuk waktu Subuh:
- * - Awalnya elemen (nama Subuh + waktu) berada di sisi KIRI dengan warna PUTIH
- * - Saat memasuki waktu Subuh, elemen BERGESER ke KANAN
- * - Saat bergeser: warna berubah dari PUTIH menjadi EMAS (teks) dan HIJAU (elemen)
- */
 @Composable
-private fun SubuhAnimationCard(schedule: com.sholatapp.model.PrayerSchedule) {
-    // Animate offset from left (0f) to right (1f)
-    val transition = updateTransition(
-        targetState = true, // selalu true karena komponen hanya muncul saat Subuh
-        label = "subuhSlide"
-    )
-
-    val slideOffset by transition.animateFloat(
-        transitionSpec = {
-            tween(durationMillis = 2000, easing = EaseInOutCubic)
-        },
-        label = "slideOffset"
-    ) { 1f } // 0 = kiri, 1 = kanan
-
-    // Animate colors: White → Gold (text), White → Green (accent)
-    val textTargetColor by transition.animateColor(
-        transitionSpec = {
-            tween(durationMillis = 2000, delayMillis = 800)
-        },
-        label = "textColor"
-    ) { SalatPeriodColors.Gold }
-
-    val accentTargetColor by transition.animateColor(
-        transitionSpec = {
-            tween(durationMillis = 2000, delayMillis = 800)
-        },
-        label = "accentColor"
-    ) { SalatPeriodColors.Green }
-
-    val startTextColor = SalatPeriodColors.White
-    val startAccentColor = SalatPeriodColors.White
-
-    val currentTextColor = lerp(startTextColor, textTargetColor, slideOffset)
-    val currentAccentColor = lerp(startAccentColor, accentTargetColor, slideOffset)
-
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = SalatPeriodColors.CardBg
-        ),
-        shape = RoundedCornerShape(20.dp),
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp, currentAccentColor.copy(alpha = 0.5f)
-        )
+private fun SalatHeroHeader(
+    locationAddress: String,
+    dayOptions: List<SalatDayOption>,
+    selectedDay: SalatDayOption,
+    selectedOffset: Int,
+    onSelected: (Int) -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+            .background(SalatColors.Background)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            // Slide the content from left to right
+        Image(
+            painter = painterResource(R.drawable.mubin_ornament_pattern),
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(SalatColors.Gold),
+            alpha = 0.04f,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        Column(modifier = Modifier.padding(top = 18.dp, bottom = 20.dp)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .offset(x = (slideOffset * 80).dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
+                    .padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Glow circle indicator
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    currentAccentColor.copy(alpha = 0.6f),
-                                    currentAccentColor.copy(alpha = 0.1f),
-                                    Color.Transparent
-                                )
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
+                Icon(
+                    imageVector = Icons.Default.LocationOn,
+                    contentDescription = null,
+                    tint = SalatColors.Gold,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = locationAddress,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SalatColors.TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = Icons.Default.AccessTime,
+                    contentDescription = null,
+                    tint = SalatColors.Gold,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "JADWAL SALAT",
+                style = MaterialTheme.typography.titleLarge,
+                color = SalatColors.Gold,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.2.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+            )
+            Text(
+                text = selectedDay.fullLabel,
+                style = MaterialTheme.typography.labelMedium,
+                color = SalatColors.TextMuted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 3.dp)
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(SalatColors.HeroSurface.copy(alpha = 0.86f))
+                    .border(
+                        width = 1.dp,
+                        color = SalatColors.InactiveBorder,
+                        shape = RoundedCornerShape(18.dp)
+                    )
+            ) {
+                LazyRow(
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 6.dp,
+                        vertical = 6.dp
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
-                        Icons.Default.Brightness5,
-                        contentDescription = null,
-                        tint = currentTextColor,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(16.dp))
-
-                Column {
-                    Text(
-                        text = "Subuh",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = currentTextColor,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = schedule.fajr.timeString,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = currentTextColor,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "Waktu sholat Subuh telah masuk",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SalatPeriodColors.TextMuted
-                    )
+                    itemsIndexed(dayOptions, key = { _, item -> item.startOfDayMillis }) { index, day ->
+                        SalatDateChip(
+                            option = day,
+                            selected = index == selectedOffset,
+                            onClick = { onSelected(index) }
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-// ==================== NEXT PRAYER HERO CARD ====================
 @Composable
-private fun SalatNextPrayerHero(
-    schedule: com.sholatapp.model.PrayerSchedule,
-    uiState: UiState
+private fun SalatDateChip(
+    option: SalatDayOption,
+    selected: Boolean,
+    onClick: () -> Unit
 ) {
-    val cal = Calendar.getInstance()
-    val nextPrayer = schedule.getNextPrayer(
-        cal.get(Calendar.HOUR_OF_DAY),
-        cal.get(Calendar.MINUTE)
+    val container by animateColorAsState(
+        targetValue = if (selected) SalatColors.CardMuted else Color.Transparent,
+        animationSpec = tween(180),
+        label = "salatDateContainer"
+    )
+    val dayColor by animateColorAsState(
+        targetValue = if (selected) SalatColors.Gold else SalatColors.TextMuted,
+        animationSpec = tween(180),
+        label = "salatDateDayColor"
+    )
+    val dateColor by animateColorAsState(
+        targetValue = if (selected) SalatColors.TextOnDark else SalatColors.TextOnDark.copy(alpha = 0.86f),
+        animationSpec = tween(180),
+        label = "salatDateDateColor"
+    )
+
+    Column(
+        modifier = Modifier
+            .widthIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(container)
+            .border(
+                width = 1.dp,
+                color = if (selected) SalatColors.Gold.copy(alpha = 0.68f) else Color.Transparent,
+                shape = RoundedCornerShape(14.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = option.dayLabel,
+            style = MaterialTheme.typography.labelSmall,
+            color = dayColor,
+            maxLines = 1
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = option.dateLabel,
+            style = MaterialTheme.typography.titleSmall,
+            color = dateColor,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun SalatClockPanel(
+    currentSchedule: PrayerSchedule,
+    displayedSchedule: PrayerSchedule,
+    selectedDay: SalatDayOption,
+    countdownSeconds: Int
+) {
+    val nextPrayer = if (selectedDay.offset == 0) currentSchedule.getNextPrayer() else null
+    Card(
+        colors = CardDefaults.cardColors(containerColor = SalatColors.HeroSurface),
+        shape = RoundedCornerShape(24.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, SalatColors.CardBorder),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            SalatAnalogClock(
+                schedule = currentSchedule,
+                displayedSchedule = displayedSchedule,
+                modifier = Modifier
+                    .weight(1f)
+                    .aspectRatio(1f)
+            )
+
+            Column(modifier = Modifier.weight(1.04f)) {
+                Text(
+                    text = if (selectedDay.offset == 0) "Waktu berikutnya" else "Jadwal dipilih",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = SalatColors.TextMuted
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = nextPrayer?.name ?: selectedDay.fullLabel,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = SalatColors.Gold,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (selectedDay.offset == 0) {
+                    Text(
+                        text = nextPrayer?.timeString ?: "--:--",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = SalatColors.TextOnDark,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = SalatColors.CardMuted),
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            SalatColors.Gold.copy(alpha = 0.30f)
+                        ),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+                            Text(
+                                text = formatCountdown(countdownSeconds),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = SalatColors.Gold,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Text(
+                                text = "menuju adzan",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SalatColors.TextMuted
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrayerScheduleCard(
+    schedule: PrayerSchedule,
+    isToday: Boolean,
+    checkedPrayers: Set<String>
+) {
+    val currentSeconds = if (isToday) schedule.currentSeconds() else -1
+    val nextPrayer = if (isToday) schedule.getNextPrayer() else null
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        schedule.allTimes.forEach { prayer ->
+            val isSunrise = prayer.nameKey == PrayerInfo.SUNRISE
+            val isChecked = isToday && prayer.nameKey in checkedPrayers
+            val isNext = prayer.nameKey == nextPrayer?.nameKey
+            val isPassed = isToday && prayer.totalSeconds <= currentSeconds
+            PrayerTimeScheduleRow(
+                prayer = prayer,
+                isSunrise = isSunrise,
+                isChecked = isChecked,
+                isPassed = isPassed,
+                isNext = isNext
+            )
+        }
+    }
+}
+
+/**
+ * Every active row is one horizontal line: name can ellipsize, while status and
+ * time are protected from wrapping. This specifically avoids the Maghrib time
+ * clipping seen in the earlier multi-column layout.
+ */
+@Composable
+private fun PrayerTimeScheduleRow(
+    prayer: PrayerInfo,
+    isSunrise: Boolean,
+    isChecked: Boolean,
+    isPassed: Boolean,
+    isNext: Boolean
+) {
+    val cardColor = when {
+        isNext -> SalatColors.CardMuted
+        else -> SalatColors.Card
+    }
+    val borderColor = when {
+        isNext -> SalatColors.Gold
+        else -> SalatColors.InactiveBorder
+    }
+    val primaryText = when {
+        isNext -> SalatColors.Gold
+        isPassed || isChecked -> SalatColors.TextMuted
+        else -> SalatColors.TextOnDark
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = cardColor),
+        shape = RoundedCornerShape(18.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, borderColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 15.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (isSunrise) {
+                Icon(
+                    imageVector = Icons.Default.WbSunny,
+                    contentDescription = null,
+                    tint = if (isPassed) SalatColors.TextMuted else SalatColors.Gold,
+                    modifier = Modifier.size(20.dp)
+                )
+            } else {
+                Box(
+                    modifier = Modifier.size(20.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isChecked) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                                .background(SalatColors.Gold)
+                                .border(
+                                    width = 1.dp,
+                                    color = SalatColors.GoldLight,
+                                    shape = CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Sudah dicatat",
+                                tint = SalatColors.Background,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(11.dp)
+                                .clip(CircleShape)
+                                .background(if (isNext) SalatColors.Gold else Color.Transparent)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isNext) {
+                                        SalatColors.Gold
+                                    } else {
+                                        SalatColors.TextMuted.copy(alpha = 0.7f)
+                                    },
+                                    shape = CircleShape
+                                )
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = prayer.name,
+                style = MaterialTheme.typography.titleSmall,
+                color = primaryText,
+                fontWeight = if (isNext) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+
+            if (isNext) {
+                Text(
+                    text = "Berikutnya",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SalatColors.GoldLight,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+
+            Text(
+                text = prayer.timeString,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (isNext) SalatColors.Gold else primaryText,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+@Composable
+private fun SalatLocationUnavailable(
+    message: String?,
+    onRetry: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = SalatColors.HeroSurface),
+        shape = RoundedCornerShape(20.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, SalatColors.CardBorder)
+    ) {
+        Column(
+            modifier = Modifier.padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = Icons.Default.LocationOff,
+                contentDescription = null,
+                tint = SalatColors.Gold,
+                modifier = Modifier.size(36.dp)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Jadwal salat belum tersedia",
+                style = MaterialTheme.typography.titleMedium,
+                color = SalatColors.TextOnDark,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = message ?: "Izinkan lokasi atau perbarui GPS untuk menghitung jadwal wilayah Anda.",
+                style = MaterialTheme.typography.bodySmall,
+                color = SalatColors.TextMuted,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            OutlinedButton(
+                onClick = onRetry,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = SalatColors.Gold),
+                border = androidx.compose.foundation.BorderStroke(1.dp, SalatColors.Gold)
+            ) {
+                Icon(Icons.Default.MyLocation, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Perbarui lokasi")
+            }
+        }
+    }
+}
+
+/** Preserves the Subuh arrival transition after the Salat visual refresh. */
+@Composable
+private fun SubuhAnimationCard(schedule: PrayerSchedule) {
+    var animationStarted by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { animationStarted = true }
+    val highlight by animateColorAsState(
+        targetValue = if (animationStarted) SalatColors.Gold else SalatColors.TextOnDark,
+        animationSpec = tween(durationMillis = 900),
+        label = "subuhHighlight"
     )
 
     Card(
-        colors = CardDefaults.cardColors(
-            containerColor = SalatPeriodColors.CardBg
-        ),
-        shape = RoundedCornerShape(20.dp),
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp, SalatPeriodColors.CardBorder
-        )
+        colors = CardDefaults.cardColors(containerColor = SalatColors.HeroSurface),
+        shape = RoundedCornerShape(18.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, highlight.copy(alpha = 0.5f))
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Sholat Berikutnya",
-                style = MaterialTheme.typography.labelLarge,
-                color = SalatPeriodColors.TextMuted,
-                letterSpacing = 1.sp
+            Icon(
+                imageVector = Icons.Default.WbSunny,
+                contentDescription = null,
+                tint = highlight,
+                modifier = Modifier.size(26.dp)
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = nextPrayer?.name ?: "--",
-                style = MaterialTheme.typography.headlineSmall,
-                color = SalatPeriodColors.Gold,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = nextPrayer?.timeString ?: "--:--",
-                style = MaterialTheme.typography.titleLarge,
-                color = SalatPeriodColors.White,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            val h = uiState.countdownSeconds / 3600
-            val m = (uiState.countdownSeconds % 3600) / 60
-            val s = uiState.countdownSeconds % 60
-            Text(
-                text = String.format("%02d:%02d:%02d", h, m, s),
-                style = MaterialTheme.typography.displaySmall,
-                color = SalatPeriodColors.Gold,
-                fontWeight = FontWeight.Light
-            )
-        }
-    }
-}
-
-// ==================== CHECKLIST ITEMS ====================
-@Composable
-private fun SalatCheckItem(
-    prayer: PrayerInfo,
-    isNext: Boolean,
-    onCheck: (String) -> Unit
-) {
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-    val scale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.05f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(800, easing = EaseInOutCubic),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse"
-    )
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (isNext) Color(0x33D4AF37) else Color.Transparent)
-            .clickable(enabled = isNext) { onCheck(prayer.nameKey) }
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(if (isNext) 32.dp else 24.dp)
-                .then(if (isNext) Modifier.graphicsLayer {
-                    scaleX = scale; scaleY = scale
-                } else Modifier)
-                .clip(CircleShape)
-                .background(
-                    if (isNext) Color(0x26D4AF37) else Color.Transparent,
-                    CircleShape
-                )
-                .border(
-                    width = if (isNext) 2.dp else 1.dp,
-                    color = if (isNext) SalatPeriodColors.Gold
-                    else Color(0x33FFFFFF),
-                    shape = CircleShape
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            if (isNext) {
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = prayer.name.first().toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = SalatPeriodColors.Gold,
-                    fontWeight = FontWeight.Bold
+                    text = "Waktu Subuh telah masuk",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = SalatColors.TextOnDark,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Subuh ${schedule.fajr.timeString}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = highlight
                 )
             }
         }
-        Spacer(modifier = Modifier.width(8.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = prayer.name,
-                style = if (isNext) MaterialTheme.typography.titleSmall
-                else MaterialTheme.typography.bodyMedium,
-                color = if (isNext) SalatPeriodColors.Gold
-                else SalatPeriodColors.White,
-                fontWeight = if (isNext) FontWeight.Bold else FontWeight.Normal
-            )
-            Text(
-                text = prayer.timeString,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (isNext) SalatPeriodColors.GoldLight
-                else SalatPeriodColors.TextMuted
-            )
-        }
     }
 }
 
-// ==================== ANALOG CLOCK ====================
 @Composable
 private fun SalatAnalogClock(
-    modifier: Modifier = Modifier,
-    uiState: UiState
+    schedule: PrayerSchedule,
+    displayedSchedule: PrayerSchedule,
+    modifier: Modifier = Modifier
 ) {
-    val schedule = uiState.prayerSchedule ?: return
-    val cal = Calendar.getInstance()
-    val nextPrayer = schedule.prayerList
-        .firstOrNull { it.nameKey !in uiState.checkedPrayers }
+    val calendar = schedule.currentCalendar()
+    val nextPrayer = schedule.getNextPrayer()
+    val targetPrayer = nextPrayer ?: displayedSchedule.fajr
+    val textMeasurer = rememberTextMeasurer()
 
-    Box(
-        modifier = modifier.fillMaxHeight(),
-        contentAlignment = Alignment.Center
-    ) {
-        val textMeasurer = rememberTextMeasurer()
+    Canvas(modifier = modifier.clip(CircleShape)) {
+        val centerX = size.width / 2f
+        val centerY = size.height / 2f
+        val radius = size.minDimension / 2f
 
-        Canvas(
-            modifier = Modifier
-                .aspectRatio(1f)
-                .clip(CircleShape)
-        ) {
-            val cx = size.width / 2f
-            val cy = size.height / 2f
-            val radius = size.minDimension / 2f
+        drawCircle(SalatColors.Background, radius, center = Offset(centerX, centerY))
+        drawCircle(
+            color = SalatColors.Gold.copy(alpha = 0.72f),
+            radius = radius,
+            center = Offset(centerX, centerY),
+            style = Stroke(width = 2.dp.toPx())
+        )
 
-            // Clock face - semi-transparent dark
-            drawCircle(Color(0xB3112211), radius, center = Offset(cx, cy))
-            drawCircle(
-                SalatPeriodColors.Gold.copy(alpha = 0.4f),
-                radius,
-                center = Offset(cx, cy),
-                style = Stroke(width = 2.dp.toPx())
-            )
-
-            // Tick marks
-            for (i in 0..59) {
-                val angle = Math.toRadians(i * 6.0 - 90.0)
-                if (i % 5 == 0) {
-                    val innerR = radius - 14.dp.toPx()
-                    val outerR = radius - 4.dp.toPx()
-                    drawLine(
-                        SalatPeriodColors.Gold,
-                        Offset(
-                            cx + innerR * cos(angle).toFloat(),
-                            cy + innerR * sin(angle).toFloat()
-                        ),
-                        Offset(
-                            cx + outerR * cos(angle).toFloat(),
-                            cy + outerR * sin(angle).toFloat()
-                        ),
-                        strokeWidth = 2.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                } else {
-                    val innerR = radius - 8.dp.toPx()
-                    val outerR = radius - 4.dp.toPx()
-                    drawLine(
-                        Color(0x33FFFFFF),
-                        Offset(
-                            cx + innerR * cos(angle).toFloat(),
-                            cy + innerR * sin(angle).toFloat()
-                        ),
-                        Offset(
-                            cx + outerR * cos(angle).toFloat(),
-                            cy + outerR * sin(angle).toFloat()
-                        ),
-                        strokeWidth = 0.8.dp.toPx()
-                    )
-                }
-            }
-
-            // Numbers
-            for (i in 1..12) {
-                val angle = Math.toRadians(i * 30.0 - 90.0)
-                val textR = radius - 24.dp.toPx()
-                val x = cx + textR * cos(angle).toFloat()
-                val y = cy + textR * sin(angle).toFloat()
-                val textLayout = textMeasurer.measure(
-                    text = i.toString(),
-                    style = TextStyle(
-                        color = SalatPeriodColors.Gold,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
-                )
-                drawText(
-                    textLayoutResult = textLayout,
-                    topLeft = Offset(
-                        x - textLayout.size.width / 2f,
-                        y - textLayout.size.height / 2f
-                    )
-                )
-            }
-
-            // Alarm hands (green, behind current)
-            if (nextPrayer != null) {
-                val alarmH = nextPrayer.hour % 12
-                val alarmHA = Math.toRadians(
-                    alarmH * 30.0 + nextPrayer.minute * 0.5 - 90.0
-                )
-                val alarmMA = Math.toRadians(
-                    nextPrayer.minute * 6.0 - 90.0
-                )
-                drawLine(
-                    Color(0xFF4CAF50),
-                    Offset(cx, cy),
-                    Offset(
-                        cx + radius * 0.4f * cos(alarmHA).toFloat(),
-                        cy + radius * 0.4f * sin(alarmHA).toFloat()
-                    ),
-                    strokeWidth = 3.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawLine(
-                    Color(0xFF4CAF50),
-                    Offset(cx, cy),
-                    Offset(
-                        cx + radius * 0.6f * cos(alarmMA).toFloat(),
-                        cy + radius * 0.6f * sin(alarmMA).toFloat()
-                    ),
-                    strokeWidth = 2.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-
-            // Current time hands (white)
-            val nowH12 = cal.get(Calendar.HOUR_OF_DAY) % 12
-            val hourAngle = Math.toRadians(
-                nowH12 * 30.0 + cal.get(Calendar.MINUTE) * 0.5 - 90.0
-            )
-            val minuteAngle = Math.toRadians(
-                cal.get(Calendar.MINUTE) * 6.0 + cal.get(Calendar.SECOND) * 0.1 - 90.0
-            )
-            val secondAngle = Math.toRadians(
-                cal.get(Calendar.SECOND) * 6.0 - 90.0
-            )
-
+        for (index in 0 until 60) {
+            val angle = Math.toRadians(index * 6.0 - 90.0)
+            val outerRadius = radius - 7.dp.toPx()
+            val innerRadius = radius - if (index % 5 == 0) 16.dp.toPx() else 11.dp.toPx()
             drawLine(
-                Color.White,
-                Offset(cx, cy),
-                Offset(
-                    cx + radius * 0.45f * cos(hourAngle).toFloat(),
-                    cy + radius * 0.45f * sin(hourAngle).toFloat()
+                color = if (index % 5 == 0) SalatColors.Gold else SalatColors.TextOnDark.copy(alpha = 0.35f),
+                start = Offset(
+                    centerX + innerRadius * cos(angle).toFloat(),
+                    centerY + innerRadius * sin(angle).toFloat()
                 ),
-                strokeWidth = 3.5.dp.toPx(),
+                end = Offset(
+                    centerX + outerRadius * cos(angle).toFloat(),
+                    centerY + outerRadius * sin(angle).toFloat()
+                ),
+                strokeWidth = if (index % 5 == 0) 1.7.dp.toPx() else 0.8.dp.toPx(),
                 cap = StrokeCap.Round
             )
-            drawLine(
-                Color.White,
-                Offset(cx, cy),
-                Offset(
-                    cx + radius * 0.65f * cos(minuteAngle).toFloat(),
-                    cy + radius * 0.65f * sin(minuteAngle).toFloat()
-                ),
-                strokeWidth = 2.5.dp.toPx(),
-                cap = StrokeCap.Round
-            )
-            drawLine(
-                SalatPeriodColors.Gold,
-                Offset(cx, cy),
-                Offset(
-                    cx + radius * 0.7f * cos(secondAngle).toFloat(),
-                    cy + radius * 0.7f * sin(secondAngle).toFloat()
-                ),
-                strokeWidth = 1.2.dp.toPx(),
-                cap = StrokeCap.Round
-            )
-
-            // Center dot
-            drawCircle(SalatPeriodColors.Gold, 4.dp.toPx(), center = Offset(cx, cy))
         }
+
+        for (number in 1..12) {
+            val angle = Math.toRadians(number * 30.0 - 90.0)
+            val textRadius = radius - 29.dp.toPx()
+            val textLayout = textMeasurer.measure(
+                text = number.toString(),
+                style = TextStyle(
+                    color = SalatColors.Gold,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center
+                )
+            )
+            val textCenter = Offset(
+                centerX + textRadius * cos(angle).toFloat(),
+                centerY + textRadius * sin(angle).toFloat()
+            )
+            drawText(
+                textLayoutResult = textLayout,
+                topLeft = Offset(
+                    textCenter.x - textLayout.size.width / 2f,
+                    textCenter.y - textLayout.size.height / 2f
+                )
+            )
+        }
+
+        val hour = calendar.get(Calendar.HOUR_OF_DAY) % 12
+        val minute = calendar.get(Calendar.MINUTE)
+        val second = calendar.get(Calendar.SECOND)
+        val hourAngle = Math.toRadians(hour * 30.0 + minute * 0.5 - 90.0)
+        val minuteAngle = Math.toRadians(minute * 6.0 + second * 0.1 - 90.0)
+        val secondAngle = Math.toRadians(second * 6.0 - 90.0)
+
+        drawLine(
+            color = SalatColors.TextOnDark,
+            start = Offset(centerX, centerY),
+            end = Offset(
+                centerX + radius * 0.42f * cos(hourAngle).toFloat(),
+                centerY + radius * 0.42f * sin(hourAngle).toFloat()
+            ),
+            strokeWidth = 3.5.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = SalatColors.TextOnDark,
+            start = Offset(centerX, centerY),
+            end = Offset(
+                centerX + radius * 0.62f * cos(minuteAngle).toFloat(),
+                centerY + radius * 0.62f * sin(minuteAngle).toFloat()
+            ),
+            strokeWidth = 2.4.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = SalatColors.Gold,
+            start = Offset(centerX, centerY),
+            end = Offset(
+                centerX + radius * 0.70f * cos(secondAngle).toFloat(),
+                centerY + radius * 0.70f * sin(secondAngle).toFloat()
+            ),
+            strokeWidth = 1.1.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+
+        val targetHour = targetPrayer.hour % 12
+        val targetHourAngle = Math.toRadians(targetHour * 30.0 + targetPrayer.minute * 0.5 - 90.0)
+        val targetMinuteAngle = Math.toRadians(targetPrayer.minute * 6.0 - 90.0)
+        drawLine(
+            color = SalatColors.Gold.copy(alpha = 0.5f),
+            start = Offset(centerX, centerY),
+            end = Offset(
+                centerX + radius * 0.34f * cos(targetHourAngle).toFloat(),
+                centerY + radius * 0.34f * sin(targetHourAngle).toFloat()
+            ),
+            strokeWidth = 2.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = SalatColors.Gold.copy(alpha = 0.5f),
+            start = Offset(centerX, centerY),
+            end = Offset(
+                centerX + radius * 0.50f * cos(targetMinuteAngle).toFloat(),
+                centerY + radius * 0.50f * sin(targetMinuteAngle).toFloat()
+            ),
+            strokeWidth = 1.3.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+        drawCircle(SalatColors.Gold, radius = 4.dp.toPx(), center = Offset(centerX, centerY))
     }
+}
+
+internal fun buildSalatWeek(
+    timeZone: TimeZone,
+    nowMillis: Long = System.currentTimeMillis()
+): List<SalatDayOption> {
+    val start = Calendar.getInstance(timeZone).apply {
+        timeInMillis = nowMillis
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    val dayNames = arrayOf("Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab")
+    val monthNames = arrayOf(
+        "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+        "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+    )
+
+    return List(SALAT_WEEK_DAY_COUNT) { offset ->
+        val date = (start.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, offset) }
+        SalatDayOption(
+            offset = offset,
+            startOfDayMillis = date.timeInMillis,
+            dayLabel = dayNames[date.get(Calendar.DAY_OF_WEEK) - 1],
+            dateLabel = date.get(Calendar.DAY_OF_MONTH).toString(),
+            fullLabel = "${date.get(Calendar.DAY_OF_MONTH)} ${monthNames[date.get(Calendar.MONTH)]}"
+        )
+    }
+}
+
+private fun isSubuhWindow(schedule: PrayerSchedule): Boolean {
+    val now = schedule.currentSeconds()
+    return now in schedule.fajr.totalSeconds until schedule.sunrise.totalSeconds
+}
+
+internal fun formatCountdown(seconds: Int): String {
+    val safeSeconds = seconds.coerceAtLeast(0)
+    return String.format(
+        "%02d:%02d:%02d",
+        safeSeconds / 3600,
+        (safeSeconds % 3600) / 60,
+        safeSeconds % 60
+    )
 }

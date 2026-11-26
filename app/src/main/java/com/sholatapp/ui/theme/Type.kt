@@ -2,11 +2,16 @@ package com.sholatapp.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.sholatapp.R
 
-private val DefaultFontFamily = FontFamily.Default
+/** Primary interface family required by the Mubin design system. */
+val MubinFontFamily = FontFamily(Font(R.font.plus_jakarta_sans))
+
+private val DefaultFontFamily = MubinFontFamily
 
 val Typography = Typography(
     // Display - for hero numbers (countdown, large times)

@@ -2,15 +2,16 @@ package com.sholatapp.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.sholatapp.location.PrayerLocationStore
 import com.sholatapp.model.SurahInfo
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
+import kotlin.math.ceil
 
-// ============================================================
-// Data Classes
-// ============================================================
-
+/** A contiguous part of the Qur'an, expressed in both global and surah ayah numbers. */
 data class TilawahAyahRef(
     val surahNumber: Int,
     val surahName: String,
@@ -21,12 +22,11 @@ data class TilawahAyahRef(
     val globalEnd: Int
 )
 
-data class TilawahAyahText(
-    val arabic: String,
-    val latin: String,
-    val translation: String
-)
-
+/**
+ * The active khatam plan. The deadline is persisted once and never moves merely
+ * because a daily portion was missed. A user can queue a revised plan from
+ * Settings; it becomes active on the next local day.
+ */
 data class TilawahProgressInfo(
     val startVerse: Int,
     val versesPerDay: Int,
@@ -34,182 +34,200 @@ data class TilawahProgressInfo(
     val totalReadDays: Int,
     val currentStreak: Int,
     val todayRead: Boolean,
-    val completionPercent: Float
+    val completionPercent: Float,
+    val versesRead: Int,
+    val versesRemaining: Int,
+    /** yyyyMMdd, kept machine-readable for preferences and tests. */
+    val deadlineDate: String,
+    /** Includes today. It is one after the deadline has passed. */
+    val calendarDaysRemaining: Int,
+    /** A user-selected duration that is intentionally held until the next local day. */
+    val pendingTargetDays: Int? = null,
+    /** yyyyMMdd, the local date on which [pendingTargetDays] becomes active. */
+    val pendingEffectiveDate: String? = null
 )
 
-// ============================================================
-// Main TilawahData Object
-// ============================================================
-
+/**
+ * Creates and tracks the scheduled Mushaf reading plan.
+ *
+ * The daily amount is intentionally recalculated from the remaining ayat and
+ * calendar days every time it is read. For example, a missed day does not push
+ * the completion date forward; its ayat are spread across the remaining days.
+ */
 object TilawahData {
 
     const val TOTAL_QURAN_VERSES = 6236
+    const val DEFAULT_TARGET_DAYS = 365
 
     private const val PREFS_NAME = "tilawah_prefs"
     private const val KEY_START_VERSE = "start_verse"
-    private const val KEY_VERSES_PER_DAY = "verses_per_day"
     private const val KEY_TARGET_DAYS = "target_days"
+    private const val KEY_PENDING_TARGET_DAYS = "pending_target_days"
+    private const val KEY_PENDING_EFFECTIVE_DATE = "pending_target_effective_date"
+    /** Dates completed in the active khatam plan. */
     private const val KEY_READ_DATES = "read_dates"
+    /** Cumulative local reading dates retained across completed plans for streaks. */
+    private const val KEY_HISTORY_READ_DATES = "history_read_dates"
+    private const val KEY_PLAN_STARTED_AT = "plan_started_at"
+    private const val KEY_DEADLINE_DATE = "deadline_date"
+    private const val KEY_LAST_READ_DATE = "last_read_date"
+    private const val KEY_LAST_READ_START = "last_read_start"
+    private const val KEY_LAST_READ_COUNT = "last_read_count"
+    private const val KEY_COMPLETED_KHATAM_COUNT = "completed_khatam_count"
+    private const val KEY_CURRENT_PLAN_COMPLETION_RECORDED = "current_plan_completion_recorded"
 
-    // ----------------------------------------------------------
-    // Cumulative verse counts: index = surahNumber - 1
-    // Value = cumulative total up to and including that surah
-    // ----------------------------------------------------------
+    // Cumulative verse counts: index = surah number - 1.
     private val cumulativeVerses = intArrayOf(
-        7,       // 1  Al-Fatihah
-        293,     // 2  Al-Baqarah
-        493,     // 3  Ali Imran
-        669,     // 4  An-Nisa
-        789,     // 5  Al-Ma'idah
-        954,     // 6  Al-An'am
-        1160,    // 7  Al-A'raf
-        1235,    // 8  Al-Anfal
-        1364,    // 9  At-Taubah
-        1473,    // 10 Yunus
-        1596,    // 11 Hud
-        1707,    // 12 Yusuf
-        1750,    // 13 Ar-Ra'd
-        1802,    // 14 Ibrahim
-        1901,    // 15 Al-Hijr
-        2029,    // 16 An-Nahl
-        2140,    // 17 Al-Isra'
-        2250,    // 18 Al-Kahf
-        2348,    // 19 Maryam
-        2483,    // 20 Taha
-        2595,    // 21 Al-Anbiya'
-        2673,    // 22 Al-Hajj
-        2791,    // 23 Al-Mu'minun
-        2855,    // 24 An-Nur
-        2932,    // 25 Al-Furqan
-        3159,    // 26 Ash-Shu'ara'
-        3252,    // 27 An-Naml
-        3340,    // 28 Al-Qasas
-        3409,    // 29 Al-Ankabut
-        3469,    // 30 Ar-Rum
-        3503,    // 31 Luqman
-        3533,    // 32 As-Sajdah
-        3606,    // 33 Al-Ahzab
-        3660,    // 34 Saba'
-        3705,    // 35 Fatir
-        3788,    // 36 Ya Sin
-        3970,    // 37 As-Shaffat
-        4058,    // 38 Shad
-        4133,    // 39 Az-Zumar
-        4218,    // 40 Ghafir
-        4272,    // 41 Fussilat
-        4325,    // 42 Ash-Shura
-        4414,    // 43 Az-Zukhruf
-        4473,    // 44 Ad-Dukhan
-        4510,    // 45 Al-Jathiyah
-        4545,    // 46 Al-Ahqaf
-        4583,    // 47 Muhammad
-        4612,    // 48 Al-Fath
-        4630,    // 49 Al-Hujurat
-        4675,    // 50 Qaf
-        4735,    // 51 Adz-Dzariyat
-        4784,    // 52 At-Tur
-        4846,    // 53 An-Najm
-        4901,    // 54 Al-Qamar
-        4979,    // 55 Ar-Rahman
-        5075,    // 56 Al-Waqi'ah
-        5104,    // 57 Al-Hadid
-        5126,    // 58 Al-Mujadilah
-        5150,    // 59 Al-Hashr
-        5163,    // 60 Al-Mumtahanah
-        5177,    // 61 Ash-Shaff
-        5188,    // 62 Al-Jumu'ah
-        5199,    // 63 Al-Munafiqun
-        5217,    // 64 At-Taghabun
-        5229,    // 65 At-Talaq
-        5241,    // 66 At-Tahrim
-        5271,    // 67 Al-Mulk
-        5323,    // 68 Al-Qalam
-        5375,    // 69 Al-Haqqah
-        5419,    // 70 Al-Ma'arij
-        5447,    // 71 Nuh
-        5475,    // 72 Al-Jinn
-        5495,    // 73 Al-Muzzammil
-        5551,    // 74 Al-Muddatsir
-        5591,    // 75 Al-Qiyamah
-        5622,    // 76 Al-Insan
-        5672,    // 77 Al-Mursalat
-        5712,    // 78 An-Naba'
-        5758,    // 79 An-Nazi'at
-        5800,    // 80 'Abasa
-        5829,    // 81 At-Takwir
-        5848,    // 82 Al-Infitar
-        5884,    // 83 Al-Muthaffifin
-        5909,    // 84 Al-Insyiqaq
-        5931,    // 85 Al-Buruj
-        5948,    // 86 At-Thariq
-        5967,    // 87 Al-A'la
-        5993,    // 88 Al-Ghasyiyah
-        6023,    // 89 Al-Fajr
-        6043,    // 90 Al-Balad
-        6058,    // 91 Ash-Shams
-        6079,    // 92 Al-Lail
-        6090,    // 93 Ad-Duha
-        6098,    // 94 Ash-Sharh
-        6106,    // 95 At-Tin
-        6125,    // 96 Al-'Alaq
-        6130,    // 97 Al-Qadr
-        6138,    // 98 Al-Bayyinah
-        6146,    // 99 Az-Zalzalah
-        6157,    // 100 Al-'Adiyat
-        6168,    // 101 Al-Qari'ah
-        6176,    // 102 At-Takatsur
-        6179,    // 103 Al-'Asr
-        6188,    // 104 Al-Humazah
-        6193,    // 105 Al-Fil
-        6197,    // 106 Quraisy
-        6204,    // 107 Al-Ma'un
-        6207,    // 108 Al-Kautsar
-        6213,    // 109 Al-Kafirun
-        6216,    // 110 An-Nashr
-        6221,    // 111 Al-Masad
-        6225,    // 112 Al-Ikhlas
-        6230,    // 113 Al-Falaq
-        6236     // 114 An-Nas
+        7, 293, 493, 669, 789, 954, 1160, 1235, 1364, 1473, 1596, 1707,
+        1750, 1802, 1901, 2029, 2140, 2250, 2348, 2483, 2595, 2673, 2791,
+        2855, 2932, 3159, 3252, 3340, 3409, 3469, 3503, 3533, 3606, 3660,
+        3705, 3788, 3970, 4058, 4133, 4218, 4272, 4325, 4414, 4473, 4510,
+        4545, 4583, 4612, 4630, 4675, 4735, 4784, 4846, 4901, 4979, 5075,
+        5104, 5126, 5150, 5163, 5177, 5188, 5199, 5217, 5229, 5241, 5271,
+        5323, 5375, 5419, 5447, 5475, 5495, 5551, 5591, 5622, 5672, 5712,
+        5758, 5800, 5829, 5848, 5884, 5909, 5931, 5948, 5967, 5993, 6023,
+        6043, 6058, 6079, 6090, 6098, 6106, 6125, 6130, 6138, 6146, 6157,
+        6168, 6176, 6179, 6188, 6193, 6197, 6204, 6207, 6213, 6216, 6221,
+        6225, 6230, 6236
     )
 
-    // ----------------------------------------------------------
-    // SharedPreferences Helpers
-    // ----------------------------------------------------------
+    private fun getPrefs(context: Context): SharedPreferences =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    private fun getPrefs(context: Context): SharedPreferences {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    /** A plan uses the same local day as the selected prayer location. */
+    private fun planTimeZone(context: Context): TimeZone =
+        PrayerLocationStore.loadLocation(context)?.timeZone ?: TimeZone.getDefault()
+
+    private fun dateFormatter(timeZone: TimeZone = TimeZone.getDefault()): SimpleDateFormat =
+        SimpleDateFormat("yyyyMMdd", Locale.US).apply { this.timeZone = timeZone }
+
+    private fun todayKey(context: Context): String =
+        dateFormatter(planTimeZone(context)).format(Date())
+
+    /** Current calendar date for the active prayer-location timezone. */
+    fun currentPlanDateKey(context: Context): String = todayKey(context)
+
+    private fun normalizeStartVerse(value: Int): Int = value.coerceIn(1, TOTAL_QURAN_VERSES + 1)
+
+    private fun addDays(dateKey: String, days: Int, timeZone: TimeZone): String {
+        val formatter = dateFormatter(timeZone)
+        val calendar = Calendar.getInstance(timeZone).apply {
+            time = formatter.parse(dateKey) ?: Date()
+            add(Calendar.DAY_OF_YEAR, days)
+        }
+        return formatter.format(calendar.time)
     }
 
-    private fun getTodayDateString(): String {
-        val sdf = SimpleDateFormat("yyyyMMdd", Locale.US)
-        return sdf.format(Date())
+    private fun daysInclusive(fromDate: String, throughDate: String, timeZone: TimeZone): Int {
+        val formatter = dateFormatter(timeZone)
+        val from = Calendar.getInstance(timeZone).apply {
+            time = formatter.parse(fromDate) ?: Date()
+            clearTime()
+        }
+        val through = Calendar.getInstance(timeZone).apply {
+            time = formatter.parse(throughDate) ?: Date()
+            clearTime()
+        }
+        if (from.after(through)) return 1
+
+        var days = 1
+        while (from.before(through)) {
+            from.add(Calendar.DAY_OF_YEAR, 1)
+            days++
+        }
+        return days
+    }
+
+    private fun Calendar.clearTime() {
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
     }
 
     /**
-     * Initialize tilawah tracking with default or custom settings.
+     * Adds fixed-deadline fields to users who used the earlier moving plan.
+     * Their current unread ayah is preserved and the new deadline starts today,
+     * so no already-read progress is silently discarded.
      */
-    fun initializeTracking(
-        context: Context,
-        startVerse: Int = 1,
-        versesPerDay: Int = 20,
-        targetDays: Int = (TOTAL_QURAN_VERSES + 19) / 20
-    ) {
+    private fun ensurePlan(context: Context): SharedPreferences {
         val prefs = getPrefs(context)
+        val timeZone = planTimeZone(context)
+        val today = todayKey(context)
+        val editor = prefs.edit()
+        var needsWrite = false
+
+        if (!prefs.contains(KEY_DEADLINE_DATE)) {
+            val targetDays = prefs.getInt(KEY_TARGET_DAYS, DEFAULT_TARGET_DAYS).coerceAtLeast(1)
+            val startVerse = normalizeStartVerse(prefs.getInt(KEY_START_VERSE, 1))
+            editor
+                .putInt(KEY_START_VERSE, startVerse)
+                .putInt(KEY_TARGET_DAYS, targetDays)
+                .putString(KEY_PLAN_STARTED_AT, today)
+                .putString(KEY_DEADLINE_DATE, deadlineFor(today, targetDays, timeZone))
+            needsWrite = true
+        }
+
+        // Earlier versions kept a single set for both the current plan and a
+        // user's long-term streak. Seed the durable history once so upgrading
+        // never erases a genuine reading streak when a new plan begins.
+        if (!prefs.contains(KEY_HISTORY_READ_DATES)) {
+            val legacyDates = prefs.getStringSet(KEY_READ_DATES, emptySet())?.toSet() ?: emptySet()
+            editor.putStringSet(KEY_HISTORY_READ_DATES, legacyDates)
+            needsWrite = true
+        }
+        if (needsWrite) editor.apply()
+
+        applyPendingTargetIfDue(prefs, today, timeZone)
+        return prefs
+    }
+
+    /**
+     * Promotes a saved target only after its promised local-date boundary. The
+     * existing start verse is deliberately left untouched, so the new deadline
+     * is calculated from exactly the ayat that remain tomorrow.
+     */
+    private fun applyPendingTargetIfDue(
+        prefs: SharedPreferences,
+        today: String,
+        timeZone: TimeZone
+    ) {
+        val pendingDays = prefs.getInt(KEY_PENDING_TARGET_DAYS, 0).takeIf { it > 0 }
+        val effectiveDate = prefs.getString(KEY_PENDING_EFFECTIVE_DATE, null)
+        if (pendingDays == null || effectiveDate == null || today < effectiveDate) return
+
         prefs.edit()
-            .putInt(KEY_START_VERSE, startVerse)
-            .putInt(KEY_VERSES_PER_DAY, versesPerDay)
-            .putInt(KEY_TARGET_DAYS, targetDays)
-            .putStringSet(KEY_READ_DATES, emptySet())
+            .putInt(KEY_TARGET_DAYS, pendingDays)
+            .putString(KEY_PLAN_STARTED_AT, effectiveDate)
+            .putString(KEY_DEADLINE_DATE, deadlineFor(effectiveDate, pendingDays, timeZone))
+            .remove(KEY_PENDING_TARGET_DAYS)
+            .remove(KEY_PENDING_EFFECTIVE_DATE)
             .apply()
     }
 
-    // ----------------------------------------------------------
-    // Core Lookup: Global Ayah Number → Surah Info
-    // ----------------------------------------------------------
+    /** Testable local-date boundary used for a newly saved target. */
+    internal fun nextTargetEffectiveDate(today: String, timeZone: TimeZone): String =
+        addDays(today, 1, timeZone)
+
+    /** Returns the inclusive target date for a plan that begins on [startDate]. */
+    fun deadlineFor(
+        startDate: String,
+        targetDays: Int,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): String = addDays(startDate, targetDays.coerceAtLeast(1) - 1, timeZone)
 
     /**
-     * Given a global ayah number (1–6236), return the surah info,
-     * the local ayah number within that surah, and the surah number.
+     * Core fixed-deadline calculation. It is public so the behaviour can be
+     * regression-tested without Android preferences.
+     */
+    fun calculateDailyQuota(versesRemaining: Int, calendarDaysRemaining: Int): Int {
+        if (versesRemaining <= 0) return 0
+        return ceil(versesRemaining.toDouble() / calendarDaysRemaining.coerceAtLeast(1)).toInt()
+    }
+
+    /**
+     * Given a global ayah number (1–6236), returns its surah, surah number,
+     * and ayah number in that surah.
      */
     fun getSurahByGlobalAyah(globalAyah: Int): Triple<SurahInfo, Int, Int> {
         require(globalAyah in 1..TOTAL_QURAN_VERSES) {
@@ -218,243 +236,250 @@ object TilawahData {
 
         val allSurahs = QuranMetadata.getAllSurahs()
         var previousCumulative = 0
-
-        for (i in cumulativeVerses.indices) {
-            val cumulative = cumulativeVerses[i]
-            if (globalAyah <= cumulative) {
-                val surah = allSurahs[i]
-                val localAyah = globalAyah - previousCumulative
-                return Triple(surah, i + 1, localAyah)
+        for (index in cumulativeVerses.indices) {
+            if (globalAyah <= cumulativeVerses[index]) {
+                return Triple(allSurahs[index], index + 1, globalAyah - previousCumulative)
             }
-            previousCumulative = cumulative
+            previousCumulative = cumulativeVerses[index]
         }
 
-        // Fallback (should never reach here)
-        val lastSurah = allSurahs.last()
-        val lastLocal = globalAyah - cumulativeVerses[cumulativeVerses.lastIndex - 1]
-        return Triple(lastSurah, 114, lastLocal)
+        error("Unable to find surah for ayah $globalAyah")
     }
 
-    // ----------------------------------------------------------
-    // Today's Portion
-    // ----------------------------------------------------------
-
     /**
-     * Given a starting global ayah number and a count of verses per day,
-     * return a list of [TilawahAyahRef] that may span multiple surahs.
+     * Converts a global ayah range into one or more per-surah ranges.
      */
-    fun getTodayPortion(
-        startVerse: Int,
-        versesPerDay: Int
-    ): List<TilawahAyahRef> {
-        val endVerse = minOf(startVerse + versesPerDay - 1, TOTAL_QURAN_VERSES)
-        if (startVerse > TOTAL_QURAN_VERSES) return emptyList()
+    fun getTodayPortion(startVerse: Int, versesPerDay: Int): List<TilawahAyahRef> {
+        val safeStart = normalizeStartVerse(startVerse)
+        if (safeStart > TOTAL_QURAN_VERSES || versesPerDay <= 0) return emptyList()
 
+        val endVerse = minOf(safeStart + versesPerDay - 1, TOTAL_QURAN_VERSES)
         val result = mutableListOf<TilawahAyahRef>()
-        var currentGlobal = startVerse
+        var currentGlobal = safeStart
 
         while (currentGlobal <= endVerse) {
             val (surah, surahNumber, localAyah) = getSurahByGlobalAyah(currentGlobal)
-
-            // How many verses remain in this surah from the local ayah onward?
-            val surahTotalAyahs = surah.ayahCount
-            val remainingInSurah = surahTotalAyahs - localAyah + 1
-
-            // How many verses remain in today's portion?
-            val remainingToday = endVerse - currentGlobal + 1
-
-            // The number of ayahs we can take from this surah
-            val takeFromThisSurah = minOf(remainingInSurah, remainingToday)
-
-            result.add(
-                TilawahAyahRef(
-                    surahNumber = surahNumber,
-                    surahName = surah.nameIndonesian,
-                    surahNameArabic = surah.nameArabic,
-                    ayahStart = localAyah,
-                    ayahEnd = localAyah + takeFromThisSurah - 1,
-                    globalStart = currentGlobal,
-                    globalEnd = currentGlobal + takeFromThisSurah - 1
-                )
+            val takeFromThisSurah = minOf(
+                surah.ayahCount - localAyah + 1,
+                endVerse - currentGlobal + 1
             )
-
+            result += TilawahAyahRef(
+                surahNumber = surahNumber,
+                surahName = surah.nameIndonesian,
+                surahNameArabic = surah.nameArabic,
+                ayahStart = localAyah,
+                ayahEnd = localAyah + takeFromThisSurah - 1,
+                globalStart = currentGlobal,
+                globalEnd = currentGlobal + takeFromThisSurah - 1
+            )
             currentGlobal += takeFromThisSurah
         }
-
         return result
     }
 
-    /**
-     * Convenience overload: reads settings from SharedPreferences.
-     */
     fun getTodayPortion(context: Context): List<TilawahAyahRef> {
-        val prefs = getPrefs(context)
-        val startVerse = prefs.getInt(KEY_START_VERSE, 1)
-        val versesPerDay = prefs.getInt(KEY_VERSES_PER_DAY, 20)
-        return getTodayPortion(startVerse, versesPerDay)
+        val prefs = ensurePlan(context)
+        val today = todayKey(context)
+        val progress = getProgress(context)
+        // Keep the completed range visible for the rest of its calendar day,
+        // instead of immediately replacing it with tomorrow's unread range.
+        if (today == prefs.getString(KEY_LAST_READ_DATE, null)) {
+            val start = prefs.getInt(KEY_LAST_READ_START, 0)
+            val count = prefs.getInt(KEY_LAST_READ_COUNT, 0)
+            if (start in 1..TOTAL_QURAN_VERSES && count > 0) {
+                return getTodayPortion(start, count)
+            }
+        }
+        return getTodayPortion(progress.startVerse, progress.versesPerDay)
     }
 
-    // ----------------------------------------------------------
-    // Tracking Functions
-    // ----------------------------------------------------------
-
     /**
-     * Mark today as read and advance the start verse.
+     * Marks today's calculated portion read once. Calling it repeatedly on the
+     * same calendar day is safe and cannot skip another portion.
      */
     fun markTodayAsRead(context: Context) {
-        val prefs = getPrefs(context)
-        val today = getTodayDateString()
+        val prefs = ensurePlan(context)
+        val today = todayKey(context)
+        val planReadDates = prefs.getStringSet(KEY_READ_DATES, emptySet())?.toMutableSet() ?: mutableSetOf()
+        if (today in planReadDates) return
 
-        // Add today to the read dates set
-        val readDates = prefs.getStringSet(KEY_READ_DATES, emptySet())?.toMutableSet() ?: mutableSetOf()
-        readDates.add(today)
+        val progress = getProgress(context)
+        if (progress.versesPerDay <= 0) return
 
+        val historyReadDates = prefs.getStringSet(KEY_HISTORY_READ_DATES, emptySet())
+            ?.toMutableSet()
+            ?: mutableSetOf()
+        planReadDates += today
+        historyReadDates += today
+        val nextStartVerse = (progress.startVerse + progress.versesPerDay)
+            .coerceAtMost(TOTAL_QURAN_VERSES + 1)
+        val reachedKhatam = nextStartVerse > TOTAL_QURAN_VERSES
+        val completionAlreadyRecorded = prefs.getBoolean(KEY_CURRENT_PLAN_COMPLETION_RECORDED, false)
         val editor = prefs.edit()
-        editor.putStringSet(KEY_READ_DATES, readDates)
-
-        // If today hasn't been marked before, advance the start verse
-        val versesPerDay = prefs.getInt(KEY_VERSES_PER_DAY, 20)
-        val currentStart = prefs.getInt(KEY_START_VERSE, 1)
-        val nextStart = currentStart + versesPerDay
-
-        if (nextStart <= TOTAL_QURAN_VERSES + 1) {
-            editor.putInt(KEY_START_VERSE, nextStart)
+            .putStringSet(KEY_READ_DATES, planReadDates)
+            .putStringSet(KEY_HISTORY_READ_DATES, historyReadDates)
+            .putString(KEY_LAST_READ_DATE, today)
+            .putInt(KEY_LAST_READ_START, progress.startVerse)
+            .putInt(KEY_LAST_READ_COUNT, progress.versesPerDay)
+            .putInt(KEY_START_VERSE, nextStartVerse)
+        if (reachedKhatam && !completionAlreadyRecorded) {
+            editor
+                .putInt(
+                    KEY_COMPLETED_KHATAM_COUNT,
+                    completedKhatamCount(
+                        prefs.getInt(KEY_COMPLETED_KHATAM_COUNT, 0),
+                        progress.startVerse
+                    ) + 1
+                )
+                .putBoolean(KEY_CURRENT_PLAN_COMPLETION_RECORDED, true)
         }
-
         editor.apply()
     }
 
     /**
-     * Check whether today has already been marked as read.
+     * Starts a fresh plan only after the current Qur'an has been completed.
+     * The total-khatam counter and cumulative streak dates stay intact, while
+     * plan-local portions and completion guards are reset for the new cycle.
      */
-    fun isTodayRead(context: Context): Boolean {
-        val prefs = getPrefs(context)
-        val today = getTodayDateString()
-        val readDates = prefs.getStringSet(KEY_READ_DATES, emptySet()) ?: emptySet()
-        return today in readDates
+    fun startNextKhatamPlan(context: Context, targetDays: Int): Boolean {
+        val prefs = ensurePlan(context)
+        val currentStart = normalizeStartVerse(prefs.getInt(KEY_START_VERSE, 1))
+        if (currentStart <= TOTAL_QURAN_VERSES) return false
+
+        val safeTargetDays = targetDays.coerceIn(1, 3650)
+        val timeZone = planTimeZone(context)
+        val today = todayKey(context)
+        val carriedTotal = completedKhatamCount(
+            prefs.getInt(KEY_COMPLETED_KHATAM_COUNT, 0),
+            currentStart
+        )
+        prefs.edit()
+            .putInt(KEY_START_VERSE, 1)
+            .putInt(KEY_TARGET_DAYS, safeTargetDays)
+            .putString(KEY_PLAN_STARTED_AT, today)
+            .putString(KEY_DEADLINE_DATE, deadlineFor(today, safeTargetDays, timeZone))
+            .putStringSet(KEY_READ_DATES, emptySet())
+            .putInt(KEY_COMPLETED_KHATAM_COUNT, carriedTotal)
+            .putBoolean(KEY_CURRENT_PLAN_COMPLETION_RECORDED, false)
+            .remove(KEY_PENDING_TARGET_DAYS)
+            .remove(KEY_PENDING_EFFECTIVE_DATE)
+            .remove(KEY_LAST_READ_DATE)
+            .remove(KEY_LAST_READ_START)
+            .remove(KEY_LAST_READ_COUNT)
+            .apply()
+        return true
     }
 
-    /**
-     * Get comprehensive progress information.
-     */
-    fun getProgress(context: Context): TilawahProgressInfo {
-        val prefs = getPrefs(context)
-        val startVerse = prefs.getInt(KEY_START_VERSE, 1)
-        val versesPerDay = prefs.getInt(KEY_VERSES_PER_DAY, 20)
-        val targetDays = prefs.getInt(KEY_TARGET_DAYS, (TOTAL_QURAN_VERSES + 19) / 20)
-        val readDates = prefs.getStringSet(KEY_READ_DATES, emptySet()) ?: emptySet()
+    /** Total completed Khatam recorded on this device, with a safe legacy fallback. */
+    fun totalCompletedKhatam(context: Context): Int {
+        val prefs = ensurePlan(context)
+        return completedKhatamCount(
+            prefs.getInt(KEY_COMPLETED_KHATAM_COUNT, 0),
+            prefs.getInt(KEY_START_VERSE, 1)
+        )
+    }
 
-        val totalReadDays = readDates.size
-        val totalVersesRead = totalReadDays * versesPerDay
-        val completionPercent = if (TOTAL_QURAN_VERSES > 0) {
-            (totalVersesRead.toFloat() / TOTAL_QURAN_VERSES) * 100f
-        } else 0f
+    /** Pure migration guard shared by profile totals and a new-plan rollover. */
+    internal fun completedKhatamCount(recordedCount: Int, startVerse: Int): Int {
+        val recorded = recordedCount.coerceAtLeast(0)
+        return if (recorded == 0 && startVerse > TOTAL_QURAN_VERSES) 1 else recorded
+    }
+
+    /** Returns whether any Tilawah portion was completed on [dateKey]. */
+    fun wasReadOn(context: Context, dateKey: String): Boolean {
+        val prefs = ensurePlan(context)
+        return prefs.getStringSet(KEY_HISTORY_READ_DATES, emptySet())?.contains(dateKey) == true
+    }
+
+    fun getProgress(context: Context): TilawahProgressInfo {
+        val prefs = ensurePlan(context)
+        val timeZone = planTimeZone(context)
+        val today = todayKey(context)
+        val startVerse = normalizeStartVerse(prefs.getInt(KEY_START_VERSE, 1))
+        val targetDays = prefs.getInt(KEY_TARGET_DAYS, DEFAULT_TARGET_DAYS).coerceAtLeast(1)
+        val deadline = prefs.getString(KEY_DEADLINE_DATE, null)
+            ?: deadlineFor(today, targetDays, timeZone)
+        val daysRemaining = daysInclusive(today, deadline, timeZone)
+        val versesRemaining = (TOTAL_QURAN_VERSES - startVerse + 1).coerceAtLeast(0)
+        val dailyQuota = calculateDailyQuota(versesRemaining, daysRemaining)
+        val planReadDates = prefs.getStringSet(KEY_READ_DATES, emptySet()) ?: emptySet()
+        val versesRead = TOTAL_QURAN_VERSES - versesRemaining
+        val pendingDays = prefs.getInt(KEY_PENDING_TARGET_DAYS, 0).takeIf { it > 0 }
+        val pendingEffectiveDate = prefs.getString(KEY_PENDING_EFFECTIVE_DATE, null)
 
         return TilawahProgressInfo(
             startVerse = startVerse,
-            versesPerDay = versesPerDay,
+            versesPerDay = dailyQuota,
             targetDays = targetDays,
-            totalReadDays = totalReadDays,
+            totalReadDays = planReadDates.size,
             currentStreak = getStreak(context),
-            todayRead = isTodayRead(context),
-            completionPercent = completionPercent.coerceAtMost(100f)
+            todayRead = today in planReadDates,
+            completionPercent = (versesRead.toFloat() / TOTAL_QURAN_VERSES * 100f).coerceIn(0f, 100f),
+            versesRead = versesRead,
+            versesRemaining = versesRemaining,
+            deadlineDate = deadline,
+            calendarDaysRemaining = daysRemaining,
+            pendingTargetDays = pendingDays,
+            pendingEffectiveDate = pendingEffectiveDate
         )
     }
 
-    /**
-     * Calculate the current reading streak (consecutive days up to today).
-     */
+    /** Consecutive reading days across all local plans, ending today when possible. */
     fun getStreak(context: Context): Int {
-        val prefs = getPrefs(context)
-        val readDates = prefs.getStringSet(KEY_READ_DATES, emptySet()) ?: emptySet()
+        val prefs = ensurePlan(context)
+        val readDates = prefs.getStringSet(KEY_HISTORY_READ_DATES, emptySet()) ?: emptySet()
         if (readDates.isEmpty()) return 0
 
-        val sdf = SimpleDateFormat("yyyyMMdd", Locale.US)
+        val timeZone = planTimeZone(context)
+        val formatter = dateFormatter(timeZone)
+        val calendar = Calendar.getInstance(timeZone)
         var streak = 0
-        val calendar = java.util.Calendar.getInstance()
-
-        // Check today first
-        for (i in 0..365) {
-            val dateStr = sdf.format(calendar.time)
-            if (dateStr in readDates) {
+        for (offset in 0..3650) {
+            val day = formatter.format(calendar.time)
+            if (day in readDates) {
                 streak++
-            } else {
-                // Allow today to be unread (streak is consecutive days ending yesterday)
-                if (i == 0) continue else break
+            } else if (offset != 0) {
+                break
             }
-            calendar.add(java.util.Calendar.DAY_OF_MONTH, -1)
+            calendar.add(Calendar.DAY_OF_YEAR, -1)
         }
-
         return streak
     }
 
-    /**
-     * Reset all progress tracking to defaults.
-     */
-    fun resetProgress(context: Context) {
-        initializeTracking(
-            context = context,
-            startVerse = 1,
-            versesPerDay = 20,
-            targetDays = (TOTAL_QURAN_VERSES + 19) / 20
-        )
+    fun formatDate(dateKey: String): String {
+        val parsed = runCatching { dateFormatter().parse(dateKey) }.getOrNull() ?: return dateKey
+        return SimpleDateFormat("dd MMMM yyyy", Locale("id", "ID")).format(parsed)
     }
 
     /**
-     * Update the verses-per-day setting.
-     */
-    fun setVersesPerDay(context: Context, count: Int) {
-        val prefs = getPrefs(context)
-        prefs.edit().putInt(KEY_VERSES_PER_DAY, count).apply()
-    }
-
-    /**
-     * Update the target days setting.
+     * Queues a revised target for tomorrow's local date. Today's fixed plan and
+     * reading portion remain intact; when the date boundary arrives, the new
+     * deadline starts from the ayat still unread at that time.
      */
     fun setTargetDays(context: Context, days: Int) {
-        val prefs = getPrefs(context)
-        prefs.edit().putInt(KEY_TARGET_DAYS, days).apply()
+        val safeDays = days.coerceAtLeast(1)
+        val prefs = ensurePlan(context)
+        val activeDays = prefs.getInt(KEY_TARGET_DAYS, DEFAULT_TARGET_DAYS).coerceAtLeast(1)
+        val pendingDays = prefs.getInt(KEY_PENDING_TARGET_DAYS, 0).takeIf { it > 0 }
+
+        // Saving the active duration cancels an earlier queued change instead
+        // of silently restarting an identical plan tomorrow.
+        if (safeDays == activeDays) {
+            if (pendingDays != null) {
+                prefs.edit()
+                    .remove(KEY_PENDING_TARGET_DAYS)
+                    .remove(KEY_PENDING_EFFECTIVE_DATE)
+                    .apply()
+            }
+            return
+        }
+        if (safeDays == pendingDays) return
+
+        val timeZone = planTimeZone(context)
+        val effectiveDate = nextTargetEffectiveDate(todayKey(context), timeZone)
+        prefs.edit()
+            .putInt(KEY_PENDING_TARGET_DAYS, safeDays)
+            .putString(KEY_PENDING_EFFECTIVE_DATE, effectiveDate)
+            .apply()
     }
-
-    // ----------------------------------------------------------
-    // Sample Data: Al-Fatihah (Surah 1)
-    // ----------------------------------------------------------
-
-    val alFatihahSample: Map<Int, TilawahAyahText> = mapOf(
-        1 to TilawahAyahText(
-            arabic = "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ",
-            latin = "Bismillāhir-Raḥmānir-Raḥīm",
-            translation = "Dengan nama Allah Yang Maha Pengasih, Maha Penyayang"
-        ),
-        2 to TilawahAyahText(
-            arabic = "ٱلْحَمْدُ لِلَّهِ رَبِّ ٱلْعَـٰلَمِينَ",
-            latin = "Alḥamdulillāhi Rabbil-'ālamīn",
-            translation = "Segala puji bagi Allah, Tuhan seluruh alam"
-        ),
-        3 to TilawahAyahText(
-            arabic = "ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ",
-            latin = "Ar-Raḥmānir-Raḥīm",
-            translation = "Yang Maha Pengasih, Maha Penyayang"
-        ),
-        4 to TilawahAyahText(
-            arabic = "مَـٰلِكِ يَوْمِ ٱلدِّينِ",
-            latin = "Māliki Yaumid-Dīn",
-            translation = "Yang menguasai Hari Pembalasan"
-        ),
-        5 to TilawahAyahText(
-            arabic = "إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ",
-            latin = "Iyyāka na'budu wa iyyāka nasta'īn",
-            translation = "Hanya kepada Engkau kami menyembah, dan hanya kepada Engkau kami meminta pertolongan"
-        ),
-        6 to TilawahAyahText(
-            arabic = "ٱهْدِنَا ٱلصِّرَٰطَ ٱلْمُسْتَقِيمَ",
-            latin = "Ihdinaṣ-Ṣirāṭal-Mustaqīm",
-            translation = "Tunjukilah kami jalan yang lurus"
-        ),
-        7 to TilawahAyahText(
-            arabic = "صِرَٰطَ ٱلَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ ٱلْمَغْضُوبِ عَلَيْهِمْ وَلَا ٱلضَّآلِّينَ",
-            latin = "Ṣirāṭal-lażīna an'amta 'alaihim, ghairil-magḍūbi 'alaihim walāḍ-ḍāllīn",
-            translation = "(yaitu) jalan orang-orang yang telah Engkau beri nikmat kepadanya, bukan (jalan) mereka yang dimurkai dan bukan (pula) jalan mereka yang sesat"
-        )
-    )
 }
