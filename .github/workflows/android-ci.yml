@@ -97,10 +97,7 @@ jobs:
           profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           emulator-boot-timeout: 900
-          script: |
-            adb shell svc wifi disable || true
-            adb shell svc data disable || true
-            ./gradlew --no-daemon connectedDebugAndroidTest
+          script: bash scripts/run_offline_android_smoke.sh
 
       - name: Upload smoke-test reports
         if: always()
@@ -110,4 +107,5 @@ jobs:
           path: |
             app/build/reports/androidTests
             gradle-android-test.log
+            connected-android-test.log
           if-no-files-found: ignore
