@@ -39,3 +39,10 @@ jobs:
             python3 -c 'from pathlib import Path; log = Path("gradle-build.log").read_text(errors="replace"); lint_start = log.rfind("Lint found"); message = log[lint_start:] if lint_start >= 0 else log[-3500:]; escaped = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"); print(f"::error title=Gradle build failure::{escaped}")'
             exit "$status"
           fi
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mubin-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
