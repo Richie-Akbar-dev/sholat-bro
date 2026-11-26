@@ -148,7 +148,7 @@ class MubinOfflineSmokeTest {
 
         composeRule.onNodeWithTag("calculation_method").performScrollTo().performClick()
         composeRule.onNodeWithText("Muslim World League").performClick()
-        composeRule.waitUntil(timeoutMillis = UI_TIMEOUT_MS) {
+        waitForLocalCondition("Muslim World League preference") {
             PrayerCalculationPreferences.get(context) == PrayerCalculationMethod.MUSLIM_WORLD_LEAGUE
         }
         assertEquals(
@@ -162,7 +162,7 @@ class MubinOfflineSmokeTest {
             .performTextClearance()
         composeRule.onNodeWithTag("nearest_mosque_name").performTextInput("Masjid Uji Lokal")
         composeRule.onNodeWithTag("save_nearest_mosque").performClick()
-        composeRule.waitUntil(timeoutMillis = UI_TIMEOUT_MS) {
+        waitForLocalCondition("local mosque name") {
             LocalPrayerPlaceStore.mosqueName(context) == "Masjid Uji Lokal"
         }
 
@@ -189,6 +189,14 @@ class MubinOfflineSmokeTest {
             }
         } catch (failure: Throwable) {
             throw AssertionError("Timed out waiting for text: $text", failure)
+        }
+    }
+
+    private fun waitForLocalCondition(label: String, condition: () -> Boolean) {
+        try {
+            composeRule.waitUntil(timeoutMillis = UI_TIMEOUT_MS) { condition() }
+        } catch (failure: Throwable) {
+            throw AssertionError("Timed out waiting for local state: $label", failure)
         }
     }
 
