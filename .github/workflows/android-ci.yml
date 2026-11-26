@@ -34,8 +34,8 @@ jobs:
           status="${PIPESTATUS[0]}"
           set -e
           if [ "$status" -ne 0 ]; then
-            # Include the raw tail as an annotation too: Android lint reports
-            # issue IDs outside Gradle's standard exception markers.
-            python3 -c 'from pathlib import Path; log = Path("gradle-build.log").read_text(errors="replace"); message = log[-7000:]; escaped = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"); print(f"::error title=Gradle build failure::{escaped}")'
+            # Surface the focused lint section (or a compact raw tail) because
+            # Android lint reports issue IDs outside Gradle's exception markers.
+            python3 -c 'from pathlib import Path; log = Path("gradle-build.log").read_text(errors="replace"); lint_start = log.rfind("Lint found"); message = log[lint_start:] if lint_start >= 0 else log[-3500:]; escaped = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"); print(f"::error title=Gradle build failure::{escaped}")'
             exit "$status"
           fi
