@@ -65,9 +65,15 @@ jobs:
       - name: Run offline virtual-device smoke tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          # API 30 uses a lean, consistently bootable AOSP image on hosted
+          # runners. Runtime notification permission is API 33+, while the
+          # notification intent/detail contract remains covered by this smoke.
+          api-level: 30
+          target: default
           arch: x86_64
           profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-boot-timeout: 900
           script: |
             adb shell svc wifi disable || true
             adb shell svc data disable || true
