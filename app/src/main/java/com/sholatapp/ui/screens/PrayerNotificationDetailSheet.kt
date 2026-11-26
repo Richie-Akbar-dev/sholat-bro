@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -347,6 +348,7 @@ private fun PrayerMotivationCard(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .testTag("open_mutabaah_journal")
                     .clip(RoundedCornerShape(16.dp))
                     .clickable(onClick = onOpenJournal),
                 color = PrayerNotificationMubinColors.CardSoft,

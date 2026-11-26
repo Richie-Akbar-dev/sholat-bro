@@ -41,6 +41,8 @@ fun DzikirScreenPreviewCalmPremium() {
             filteredItems = dzikirPreviewItems,
             totalItemCount = 22,
             totalCompleted = 15,
+            dailyCompletedRepetitions = 320,
+            dailyTargetRepetitions = 670,
             completedInCategory = 1,
             selectedWidgetCount = 3,
             afterPrayerWindow = DzikirPrayerWindow(
@@ -79,6 +81,8 @@ fun DzikirTasbihPreviewCalmPremium() {
             filteredItems = dzikirPreviewItems,
             totalItemCount = 22,
             totalCompleted = 15,
+            dailyCompletedRepetitions = 320,
+            dailyTargetRepetitions = 670,
             completedInCategory = 1,
             selectedWidgetCount = 3,
             afterPrayerWindow = DzikirPrayerWindow(

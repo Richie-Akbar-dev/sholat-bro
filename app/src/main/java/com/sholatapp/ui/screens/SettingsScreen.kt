@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -556,6 +557,7 @@ private fun SettingsIdentityCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .testTag("local_profile")
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
         color = SettingsMubinColors.Card,
@@ -1023,6 +1025,7 @@ private fun CalculationMethodCard(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
+                .testTag("calculation_method")
                 .clip(RoundedCornerShape(24.dp))
                 .clickable { expanded = true },
             shape = RoundedCornerShape(24.dp),
@@ -1194,7 +1197,9 @@ private fun NearestMosqueCard(
                 onValueChange = { draftName = it.take(96) },
                 label = { Text("Nama masjid terdekat") },
                 placeholder = { Text("Contoh: Masjid Al-Ikhlas") },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("nearest_mosque_name"),
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = SettingsMubinColors.Hero,
@@ -1212,6 +1217,7 @@ private fun NearestMosqueCard(
             Surface(
                 modifier = Modifier
                     .align(Alignment.End)
+                    .testTag("save_nearest_mosque")
                     .clip(RoundedCornerShape(11.dp))
                     .clickable { onSave(draftName) },
                 color = SettingsMubinColors.Hero,

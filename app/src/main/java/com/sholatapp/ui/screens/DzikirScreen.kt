@@ -69,6 +69,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -78,6 +81,8 @@ import androidx.compose.ui.unit.sp
 import com.sholatapp.data.DzikirData
 import com.sholatapp.data.DzikirProgressStore
 import com.sholatapp.data.DzikirWidgetSelectionStore
+import com.sholatapp.data.calculateDzikirDailyProgress
+import com.sholatapp.data.dzikirDailyProgressLabel
 import com.sholatapp.model.DzikirCategory
 import com.sholatapp.model.DzikirItem
 import com.sholatapp.model.PrayerSchedule
@@ -183,9 +188,10 @@ fun DzikirScreen(
         }
     }
 
-    val totalCompleted = allDzikir.count { item ->
-        (progressMap[item.id] ?: 0) >= item.targetCount
-    }
+    // This summary is calculated from the same in-memory local cache the cards
+    // use. A +1 therefore changes the displayed daily percentage immediately,
+    // even before that item's individual target is complete.
+    val dailyProgress = calculateDzikirDailyProgress(allDzikir, progressMap)
     val filteredItems = allDzikir.filter { it.category == selectedCategory }
     val completedInCategory = filteredItems.count { item ->
         (progressMap[item.id] ?: 0) >= item.targetCount
@@ -219,8 +225,10 @@ fun DzikirScreen(
     DzikirScreenContent(
         selectedCategory = selectedCategory,
         filteredItems = filteredItems,
-        totalItemCount = allDzikir.size,
-        totalCompleted = totalCompleted,
+        totalItemCount = dailyProgress.totalItems,
+        totalCompleted = dailyProgress.completedItems,
+        dailyCompletedRepetitions = dailyProgress.completedRepetitions,
+        dailyTargetRepetitions = dailyProgress.targetRepetitions,
         completedInCategory = completedInCategory,
         selectedWidgetCount = selectedWidgetIds.size,
         afterPrayerWindow = afterPrayerWindow,
@@ -282,6 +290,8 @@ internal fun DzikirScreenContent(
     filteredItems: List<DzikirItem>,
     totalItemCount: Int,
     totalCompleted: Int,
+    dailyCompletedRepetitions: Int,
+    dailyTargetRepetitions: Int,
     completedInCategory: Int,
     selectedWidgetCount: Int,
     afterPrayerWindow: DzikirPrayerWindow,
@@ -306,6 +316,8 @@ internal fun DzikirScreenContent(
             filteredItems = filteredItems,
             totalItemCount = totalItemCount,
             totalCompleted = totalCompleted,
+            dailyCompletedRepetitions = dailyCompletedRepetitions,
+            dailyTargetRepetitions = dailyTargetRepetitions,
             completedInCategory = completedInCategory,
             selectedWidgetCount = selectedWidgetCount,
             afterPrayerWindow = afterPrayerWindow,
@@ -338,6 +350,8 @@ private fun DzikirListContent(
     filteredItems: List<DzikirItem>,
     totalItemCount: Int,
     totalCompleted: Int,
+    dailyCompletedRepetitions: Int,
+    dailyTargetRepetitions: Int,
     completedInCategory: Int,
     selectedWidgetCount: Int,
     afterPrayerWindow: DzikirPrayerWindow,
@@ -348,7 +362,9 @@ private fun DzikirListContent(
     onQuranClick: () -> Unit,
     onDoaClick: () -> Unit
 ) {
-    val dailyProgress = if (totalItemCount == 0) 0f else totalCompleted.toFloat() / totalItemCount
+    val dailyProgress = if (dailyTargetRepetitions == 0) 0f else {
+        dailyCompletedRepetitions.toFloat() / dailyTargetRepetitions.toFloat()
+    }
 
     Column(
         modifier = Modifier
@@ -373,6 +389,8 @@ private fun DzikirListContent(
                 DzikirProgressCard(
                     completed = totalCompleted,
                     total = totalItemCount,
+                    completedRepetitions = dailyCompletedRepetitions,
+                    targetRepetitions = dailyTargetRepetitions,
                     progress = dailyProgress
                 )
             }
@@ -521,6 +539,7 @@ private fun DzikirListHero(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .testTag("choose_dzikir_widget")
                     .clip(RoundedCornerShape(16.dp))
                     .clickable(onClick = onChooseWidget),
                 color = Color.White.copy(alpha = 0.12f),
@@ -617,6 +636,9 @@ private fun DzikirWidgetPickerDialog(
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .semantics {
+                                            contentDescription = "Pilih ${item.latin} untuk Widget (${category.displayName})"
+                                        }
                                         .clip(RoundedCornerShape(14.dp))
                                         .clickable {
                                             workingSelection = if (checked) {
@@ -637,6 +659,7 @@ private fun DzikirWidgetPickerDialog(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Checkbox(
+                                            modifier = Modifier.testTag("widget_selection_${item.id}"),
                                             checked = checked,
                                             onCheckedChange = { isChecked ->
                                                 workingSelection = if (isChecked) {
@@ -737,6 +760,8 @@ private fun DzikirCategoryChip(
 private fun DzikirProgressCard(
     completed: Int,
     total: Int,
+    completedRepetitions: Int,
+    targetRepetitions: Int,
     progress: Float
 ) {
     val encouragement = when {
@@ -779,19 +804,19 @@ private fun DzikirProgressCard(
                     letterSpacing = 0.55.sp
                 )
                 Text(
-                    text = "$completed dari $total Zikir Terselesaikan",
+                    text = "$completedRepetitions dari $targetRepetitions bacaan",
                     style = MaterialTheme.typography.titleSmall,
                     color = DzikirMubinColors.TextPrimary,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = encouragement,
+                    text = "$completed dari $total zikir tuntas · $encouragement",
                     style = MaterialTheme.typography.bodySmall,
                     color = DzikirMubinColors.TextSecondary
                 )
             }
             Text(
-                text = "${(progress.coerceIn(0f, 1f) * 100).toInt()}%",
+                text = dzikirDailyProgressLabel(progress),
                 style = MaterialTheme.typography.titleSmall,
                 color = DzikirMubinColors.Hero,
                 fontWeight = FontWeight.Bold
@@ -887,6 +912,7 @@ private fun DzikirListCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .testTag("dzikir_card_${item.id}")
             .clip(RoundedCornerShape(17.dp))
             .clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = DzikirMubinColors.Card),
@@ -1344,6 +1370,7 @@ private fun DzikirFocusCounter(
             Surface(
                 modifier = Modifier
                     .size(172.dp)
+                    .testTag("dzikir_counter_tap")
                     .clip(CircleShape)
                     .clickable(enabled = !completed, onClick = onCount),
                 color = DzikirMubinColors.Card,
