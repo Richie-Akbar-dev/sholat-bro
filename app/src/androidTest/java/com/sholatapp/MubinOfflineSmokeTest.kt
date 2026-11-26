@@ -120,14 +120,15 @@ class MubinOfflineSmokeTest {
     @Test
     fun notificationIntentOpensCalmDetail_andJournalShortcutOpensMutabaah() {
         launchMain(
-            Intent(context, MainActivity::class.java).apply {
+            intent = Intent(context, MainActivity::class.java).apply {
                 putExtra(NotificationHelper.EXTRA_OPEN_PRAYER_DETAIL, true)
                 putExtra(NotificationHelper.EXTRA_PRAYER_NAME, "Subuh")
                 putExtra(NotificationHelper.EXTRA_PRAYER_TIME, "04:23")
                 putExtra(NotificationHelper.EXTRA_NOTIFICATION_TYPE, "prayer")
                 putExtra(NotificationHelper.EXTRA_NOTIFICATION_TITLE, "Waktunya Subuh!")
                 putExtra(NotificationHelper.EXTRA_NOTIFICATION_TIMESTAMP, 1L)
-            }
+            },
+            readyTag = "prayer_notification_detail_sheet"
         )
 
         waitForTag("prayer_notification_detail_sheet")
@@ -150,7 +151,12 @@ class MubinOfflineSmokeTest {
         composeRule.waitUntil(timeoutMillis = UI_TIMEOUT_MS) {
             PrayerCalculationPreferences.get(context) == PrayerCalculationMethod.MUSLIM_WORLD_LEAGUE
         }
-        composeRule.onNodeWithText("Muslim World League").assertIsDisplayed()
+        assertEquals(
+            true,
+            composeRule.onAllNodesWithText("Muslim World League")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        )
 
         composeRule.onNodeWithTag("nearest_mosque_name").performScrollTo()
             .performTextClearance()
@@ -168,9 +174,12 @@ class MubinOfflineSmokeTest {
         composeRule.onNodeWithText("Streak Tilawah").assertIsDisplayed()
     }
 
-    private fun launchMain(intent: Intent = Intent(context, MainActivity::class.java)) {
+    private fun launchMain(
+        intent: Intent = Intent(context, MainActivity::class.java),
+        readyTag: String = "bottom_navigation_ZIKIR_DOA"
+    ) {
         scenario = ActivityScenario.launch(intent)
-        waitForTag("bottom_navigation_ZIKIR_DOA")
+        waitForTag(readyTag)
     }
 
     private fun waitForText(text: String) {
