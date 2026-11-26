@@ -3,7 +3,6 @@ package com.sholatapp
 import android.Manifest
 import android.content.Context
 import android.content.Intent
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -26,6 +25,7 @@ import com.sholatapp.data.LocalPrayerPlaceStore
 import com.sholatapp.location.PrayerLocationStore
 import com.sholatapp.notification.NotificationHelper
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -91,7 +91,10 @@ class MubinOfflineSmokeTest {
 
         // The old per-card Widget toggle must not return; selection belongs in
         // the one central multi-select dialog.
-        composeRule.onNodeWithText("Tampil di Widget").assertDoesNotExist()
+        assertEquals(
+            0,
+            composeRule.onAllNodesWithText("Tampil di Widget").fetchSemanticsNodes().size
+        )
         composeRule.onNodeWithTag("choose_dzikir_widget").performClick()
         composeRule.onNodeWithText("Pilih Zikir untuk Widget").assertIsDisplayed()
         composeRule.onNodeWithTag("widget_selection_pagi_subhanallah_33").performClick()
