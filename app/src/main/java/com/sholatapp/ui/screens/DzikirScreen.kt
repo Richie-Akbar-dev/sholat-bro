@@ -92,6 +92,7 @@ private object DzikirMubinColors {
     val Hero = MubinColors.DeepForest
     val HeroGlow = Color(0xFF1B4D3E)
     val Gold = MubinColors.SoftGold
+    val GoldDark = Color(0xFF9E7A0D)
     val GoldSoft = Color(0xFFFDF7E7)
     val Card = MubinColors.SurfaceCard
     val CardBorder = Color(0xFFE9E5DC)
