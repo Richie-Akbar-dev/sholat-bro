@@ -170,10 +170,10 @@ class MubinOfflineSmokeTest {
 
         composeRule.onNodeWithTag("local_profile").performScrollTo().performClick()
         waitForText("PROFIL LOKAL")
-        composeRule.onNodeWithText("Total khatam").assertIsDisplayed()
-        composeRule.onNodeWithText("Puasa tercatat").assertIsDisplayed()
-        composeRule.onNodeWithText("Streak Mutaba’ah").assertIsDisplayed()
-        composeRule.onNodeWithText("Streak Tilawah").assertIsDisplayed()
+        assertProfileMetricVisible("Total khatam")
+        assertProfileMetricVisible("Puasa tercatat")
+        assertProfileMetricVisible("Streak Mutaba’ah")
+        assertProfileMetricVisible("Streak Tilawah")
     }
 
     private fun launchMain(
@@ -200,6 +200,10 @@ class MubinOfflineSmokeTest {
         } catch (failure: Throwable) {
             throw AssertionError("Timed out waiting for local state: $label", failure)
         }
+    }
+
+    private fun assertProfileMetricVisible(label: String) {
+        composeRule.onNodeWithText(label).performScrollTo().assertIsDisplayed()
     }
 
     private fun waitForTag(tag: String) {
