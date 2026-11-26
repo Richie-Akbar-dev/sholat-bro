@@ -62,6 +62,19 @@ jobs:
           java-version: "17"
           cache: gradle
 
+      - name: Compile virtual-device smoke APK
+        shell: bash
+        run: |
+          set -o pipefail
+          set +e
+          ./gradlew --no-daemon assembleDebugAndroidTest 2>&1 | tee gradle-android-test.log
+          status="${PIPESTATUS[0]}"
+          set -e
+          if [ "$status" -ne 0 ]; then
+            python3 -c 'from pathlib import Path; log = Path("gradle-android-test.log").read_text(errors="replace"); message = log[-3500:]; escaped = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"); print(f"::error title=Android smoke test compile failure::{escaped}")'
+            exit "$status"
+          fi
+
       - name: Enable KVM acceleration
         shell: bash
         run: |
@@ -94,5 +107,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: offline-smoke-test-reports
-          path: app/build/reports/androidTests
+          path: |
+            app/build/reports/androidTests
+            gradle-android-test.log
           if-no-files-found: ignore
