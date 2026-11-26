@@ -161,7 +161,9 @@ class MubinOfflineSmokeTest {
         composeRule.onNodeWithTag("nearest_mosque_name").performScrollTo()
             .performTextClearance()
         composeRule.onNodeWithTag("nearest_mosque_name").performTextInput("Masjid Uji Lokal")
-        composeRule.onNodeWithTag("save_nearest_mosque").performClick()
+        // The IME can cover the trailing action on a compact device; scroll
+        // the actual save control into the visible viewport before tapping it.
+        composeRule.onNodeWithTag("save_nearest_mosque").performScrollTo().performClick()
         waitForLocalCondition("local mosque name") {
             LocalPrayerPlaceStore.mosqueName(context) == "Masjid Uji Lokal"
         }
