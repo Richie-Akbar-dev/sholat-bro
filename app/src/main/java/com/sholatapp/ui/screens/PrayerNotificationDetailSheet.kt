@@ -75,7 +75,7 @@ private object PrayerNotificationMubinColors {
 }
 
 /** Structured detail survives notification copy changes and legacy history rows. */
-internal data class PrayerNotificationDetail(
+data class PrayerNotificationDetail(
     val prayerName: String,
     val prayerTime: String,
     val title: String,
