@@ -106,7 +106,10 @@ internal data class MutabaahChecklistUiState(
 )
 
 @Composable
-fun IbadahScreen(onBack: (() -> Unit)? = null) {
+fun IbadahScreen(
+    onBack: (() -> Unit)? = null,
+    mutabaahViewModel: MutabaahViewModel = viewModel()
+) {
     var selectedTab by remember { mutableStateOf(IbadahTab.MUTABAAH) }
 
     Column(
@@ -121,8 +124,8 @@ fun IbadahScreen(onBack: (() -> Unit)? = null) {
         )
         Box(modifier = Modifier.fillMaxSize()) {
             when (selectedTab) {
-                IbadahTab.MUTABAAH -> MutabaahContent()
-                IbadahTab.STATS -> StatsScreen()
+                IbadahTab.MUTABAAH -> MutabaahContent(viewModel = mutabaahViewModel)
+                IbadahTab.STATS -> StatsScreen(mutabaahViewModel = mutabaahViewModel)
             }
         }
     }
@@ -237,8 +240,7 @@ internal fun IbadahTabs(
 
 // ==================== MUTABAAH CONTENT ====================
 @Composable
-private fun MutabaahContent() {
-    val viewModel: MutabaahViewModel = viewModel()
+private fun MutabaahContent(viewModel: MutabaahViewModel) {
     val uiState by viewModel.uiState.collectAsState()
     LaunchedEffect(Unit) { viewModel.refresh() }
 

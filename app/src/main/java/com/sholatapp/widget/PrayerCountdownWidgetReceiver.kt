@@ -18,6 +18,9 @@ import android.widget.RemoteViews
 import com.sholatapp.MainActivity
 import com.sholatapp.R
 import com.sholatapp.model.PrayerInfo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.min
@@ -57,7 +60,17 @@ class PrayerCountdownWidgetReceiver : AppWidgetProvider() {
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_DATE_CHANGED -> {
-                updateAllWidgets(context)
+                // Schedule calculation and bitmap drawing are local but not
+                // main-thread work for a BroadcastReceiver.
+                val pendingResult = goAsync()
+                val appContext = context.applicationContext
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        updateAllWidgets(appContext)
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }
                 return
             }
         }

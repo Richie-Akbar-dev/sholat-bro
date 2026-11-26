@@ -29,6 +29,10 @@ import com.sholatapp.location.PrayerLocation
 import com.sholatapp.location.PrayerLocationStore
 import com.sholatapp.model.PrayerInfo
 import com.sholatapp.model.PrayerSchedule
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -41,9 +45,9 @@ class PrayerWidgetUpdateWorker(
     params: WorkerParameters
 ) : CoroutineWorker(context, params) {
 
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         PrayerWidgetReceiver.updateAllWidgets(applicationContext)
-        return Result.success()
+        Result.success()
     }
 
     companion object {
@@ -69,6 +73,28 @@ class PrayerWidgetUpdateWorker(
 
 /** Main Widget provider. Checklist taps are handled by a separate internal receiver. */
 class PrayerWidgetReceiver : AppWidgetProvider() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_DATE_CHANGED -> {
+                // Rebuilding a schedule and drawing the clock bitmap can be
+                // more expensive than a broadcast's main-thread allowance.
+                val pendingResult = goAsync()
+                val appContext = context.applicationContext
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        updateAllWidgets(appContext)
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }
+                return
+            }
+        }
+        super.onReceive(context, intent)
+    }
 
     override fun onUpdate(
         context: Context,

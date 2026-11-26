@@ -10,39 +10,72 @@ import com.sholatapp.location.PrayerLocationStore
 import com.sholatapp.notification.NotificationHelper
 import com.sholatapp.widget.DzikirWidgetReceiver
 import com.sholatapp.widget.PrayerWidgetReceiver
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.util.Calendar
+import java.util.TimeZone
 
-/** Reschedules enabled prayer alarms after a device reboot using saved location. */
+/** Reschedules local alarms and Widget rollover after a device reboot. */
 class BootReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
 
-        NotificationHelper(context).createNotificationChannel()
-        // A restart invalidates the temporary 30-minute Focus timer. Restore
-        // only a session this app had created, preserving any user change.
-        DndHelper.restoreDndIfOwned(context)
-        // Widgets remain useful even when prayer notifications are disabled.
-        // This also restores the separate countdown Widget's next refresh.
-        PrayerWidgetReceiver.updateAllWidgets(context)
-        DzikirWidgetReceiver.updateAllWidgets(context)
+        val pendingResult = goAsync()
+        val appContext = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                NotificationHelper(appContext).createNotificationChannel()
+                // A restart invalidates the temporary 30-minute Focus timer.
+                // Restore only a session this app had created, preserving any
+                // user change made in system settings.
+                DndHelper.restoreDndIfOwned(appContext)
 
-        val prefs = PrayerLocationStore.preferences(context)
-        if (!prefs.getBoolean("alarm_enabled", true)) return
+                // Widgets remain useful when notifications are disabled. The
+                // prayer provider also refreshes the Countdown Widget.
+                PrayerWidgetReceiver.updateAllWidgets(appContext)
+                DzikirWidgetReceiver.updateAllWidgets(appContext)
 
-        val location = PrayerLocationStore.loadLocation(context) ?: return
-        runCatching {
-            PrayerCalculator.calculatePrayerTimes(
-                calendar = Calendar.getInstance(),
-                latitude = location.latitude,
-                longitude = location.longitude,
-                locationName = location.address,
-                timeZone = location.timeZone,
-                method = PrayerCalculationPreferences.get(context)
-            )
-        }.onSuccess { schedule ->
-            AlarmScheduler(context).schedulePrayerAlarms(schedule)
-            PrayerWidgetReceiver.updateAllWidgets(context)
+                val location = PrayerLocationStore.loadLocation(appContext)
+                if (location == null) {
+                    MidnightRescheduleReceiver().scheduleMidnightReschedule(
+                        context = appContext,
+                        timeZoneId = TimeZone.getDefault().id
+                    )
+                    return@launch
+                }
+
+                // Restore the daily rollover first. It stays scheduled even
+                // with notification opt-in off so all Widget date states heal
+                // after reboot and at the next local midnight.
+                MidnightRescheduleReceiver().scheduleMidnightReschedule(
+                    context = appContext,
+                    latitude = location.latitude,
+                    longitude = location.longitude,
+                    locationName = location.address,
+                    timeZoneId = location.timeZoneId
+                )
+
+                val prefs = PrayerLocationStore.preferences(appContext)
+                if (!prefs.getBoolean("alarm_enabled", true)) return@launch
+
+                runCatching {
+                    PrayerCalculator.calculatePrayerTimes(
+                        calendar = Calendar.getInstance(location.timeZone),
+                        latitude = location.latitude,
+                        longitude = location.longitude,
+                        locationName = location.address,
+                        timeZone = location.timeZone,
+                        method = PrayerCalculationPreferences.get(appContext)
+                    )
+                }.onSuccess { schedule ->
+                    AlarmScheduler(appContext).schedulePrayerAlarms(schedule)
+                    PrayerWidgetReceiver.updateAllWidgets(appContext)
+                }
+            } finally {
+                pendingResult.finish()
+            }
         }
     }
 }

@@ -30,8 +30,10 @@ import com.sholatapp.R
 import com.sholatapp.data.MahfudzotData
 import com.sholatapp.model.PrayerInfo
 import com.sholatapp.ui.theme.MubinColors
+import com.sholatapp.viewmodel.MutabaahViewModel
 import com.sholatapp.viewmodel.PrayerViewModel
 import com.sholatapp.viewmodel.UiState
+import androidx.lifecycle.viewmodel.compose.viewModel
 import java.util.Calendar
 
 /**
@@ -75,11 +77,14 @@ fun HomeScreen(
     onNotificationClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onSalatClick: () -> Unit,
-    onMushafClick: () -> Unit
+    onMushafClick: () -> Unit,
+    mutabaahViewModel: MutabaahViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val mutabaahState by mutabaahViewModel.uiState.collectAsState()
     HomeScreenContent(
         uiState = uiState,
+        mutabaahCompletionPercent = mutabaahState.completionPercent,
         onRefreshLocation = onRefreshLocation,
         userName = userName,
         onKiblatClick = onKiblatClick,
@@ -102,6 +107,7 @@ fun HomeScreen(
 @Composable
 internal fun HomeScreenContent(
     uiState: UiState,
+    mutabaahCompletionPercent: Int = 0,
     onRefreshLocation: () -> Unit,
     userName: String,
     onKiblatClick: () -> Unit,
@@ -153,7 +159,8 @@ internal fun HomeScreenContent(
                 if (schedule != null) {
                     NextPrayerHeroCard(
                         schedule = schedule,
-                        uiState = uiState
+                        uiState = uiState,
+                        mutabaahCompletionPercent = mutabaahCompletionPercent
                     )
                 }
 
@@ -407,7 +414,8 @@ private fun SpiritualQuoteSection(mahfudzot: com.sholatapp.data.Mahfudzot) {
 @Composable
 private fun NextPrayerHeroCard(
     schedule: com.sholatapp.model.PrayerSchedule,
-    uiState: UiState
+    uiState: UiState,
+    mutabaahCompletionPercent: Int
 ) {
     val nextPrayer = schedule.getNextPrayer()
     val countdown = uiState.countdownSeconds
@@ -500,6 +508,25 @@ private fun NextPrayerHeroCard(
                     text = "menuju adzan",
                     style = MaterialTheme.typography.labelSmall,
                     color = HomeLightColors.TextOnHero.copy(alpha = 0.6f)
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = "Mutaba’ah hari ini · ${mutabaahCompletionPercent.coerceIn(0, 100)}%",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = HomeLightColors.TextOnHero.copy(alpha = 0.84f),
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { mutabaahCompletionPercent.coerceIn(0, 100) / 100f },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(12.dp)),
+                    color = HomeLightColors.Gold,
+                    trackColor = HomeLightColors.TextOnHero.copy(alpha = 0.16f)
                 )
             }
         }

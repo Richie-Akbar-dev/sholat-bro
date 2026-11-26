@@ -54,6 +54,7 @@ fun HomeScreenPreviewJadwalTersedia() {
     SholatAppTheme {
         HomeScreenContent(
             uiState = homeReadyPreviewState,
+            mutabaahCompletionPercent = 64,
             userName = "Akbar",
             onRefreshLocation = {},
             onKiblatClick = {},

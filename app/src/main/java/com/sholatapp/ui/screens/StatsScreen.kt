@@ -27,10 +27,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import com.sholatapp.data.MutabaahData
 import com.sholatapp.data.WorshipActivityStore
 import com.sholatapp.location.PrayerLocationStore
+import com.sholatapp.viewmodel.MutabaahViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -63,8 +66,11 @@ internal data class WorshipStatsUiState(
 )
 
 @Composable
-fun StatsScreen() {
+fun StatsScreen(
+    mutabaahViewModel: MutabaahViewModel = viewModel()
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val mutabaahState by mutabaahViewModel.uiState.collectAsState()
     var state by remember {
         mutableStateOf(
             WorshipStatsUiState(
@@ -76,9 +82,10 @@ fun StatsScreen() {
         )
     }
 
-    // Ninety local dates can require several preference reads. Keep that scan
-    // off the composition thread while retaining a meaningful empty state.
-    LaunchedEffect(context) {
+    // `revision` advances whenever Salat, Dzikir, Mushaf, or manual entries
+    // write their shared local source. Re-scan the ninety-day history off the
+    // UI thread so Statistik updates while it is already open.
+    LaunchedEffect(context, mutabaahState.revision) {
         state = withContext(Dispatchers.IO) { loadWorshipStatsUiState(context) }
     }
     StatsScreenContent(state = state)

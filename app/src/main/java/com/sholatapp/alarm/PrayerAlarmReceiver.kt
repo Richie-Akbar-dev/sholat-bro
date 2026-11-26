@@ -10,6 +10,10 @@ import com.sholatapp.azan.AzanPlayer
 import com.sholatapp.dnd.DndHelper
 import com.sholatapp.notification.NotificationHelper
 import com.sholatapp.widget.PrayerWidgetReceiver
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Handles prayer/preparation alarms and the app-owned temporary DND session. */
 class PrayerAlarmReceiver : BroadcastReceiver() {
@@ -28,42 +32,48 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         val notificationHelper = NotificationHelper(context)
         notificationHelper.createNotificationChannel()
 
-        // Archiving up to one hundred JSON rows is deliberately off the
-        // receiver main thread. Keep this broadcast alive just long enough for
-        // the local archive to finish, so a process reclaim cannot drop the
-        // detail/journal path immediately after a real notification fires.
-        val archivePendingResult = goAsync()
-        val onHistoryArchived = archivePendingResult::finish
+        // Archive JSON and redraw the Widget away from the receiver main
+        // thread. Keep this broadcast alive until every local follow-up task
+        // completes so a process reclaim cannot drop either path just after a
+        // precise alarm fires in the background or while idle.
+        val pendingResult = goAsync()
+        val remainingTasks = AtomicInteger(if (isPrep) 1 else 2)
+        val finishTask = {
+            if (remainingTasks.decrementAndGet() == 0) pendingResult.finish()
+        }
 
-        if (isPrep) {
-            try {
+        try {
+            if (isPrep) {
                 notificationHelper.showPrepNotification(
                     prayerName = prayerName,
                     prayerTime = prayerTime,
                     notificationId = notificationId,
-                    onHistoryArchived = onHistoryArchived
+                    onHistoryArchived = finishTask
                 )
-            } catch (error: Throwable) {
-                archivePendingResult.finish()
-                throw error
+                return
             }
-            return
-        }
 
-        try {
             notificationHelper.showPrayerNotification(
                 prayerName = prayerName,
                 prayerTime = prayerTime,
                 notificationId = notificationId,
-                onHistoryArchived = onHistoryArchived
+                onHistoryArchived = finishTask
             )
         } catch (error: Throwable) {
-            archivePendingResult.finish()
+            pendingResult.finish()
             throw error
         }
+
         // Make the newly due prayer actionable immediately rather than waiting
         // for the Widget's 15-minute periodic refresh.
-        PrayerWidgetReceiver.updateAllWidgets(context)
+        val appContext = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                PrayerWidgetReceiver.updateAllWidgets(appContext)
+            } finally {
+                finishTask()
+            }
+        }
 
         // Foreground playback is resilient when this receiver finishes. Keep a
         // small direct-player fallback for devices that reject a background FGS

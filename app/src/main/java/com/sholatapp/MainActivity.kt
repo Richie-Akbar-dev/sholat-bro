@@ -40,7 +40,7 @@ import com.sholatapp.data.LocalPrayerPlaceStore
 import com.sholatapp.ui.theme.MubinColors
 import com.sholatapp.ui.theme.SholatAppTheme
 import com.sholatapp.ui.screens.*
-import com.sholatapp.widget.PrayerWidgetReceiver
+import com.sholatapp.viewmodel.MutabaahViewModel
 import com.sholatapp.viewmodel.PrayerViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -62,6 +62,8 @@ enum class AppTab(
 class MainActivity : ComponentActivity() {
 
     private val viewModel: PrayerViewModel by viewModels()
+    /** One activity-scoped local snapshot shared by Beranda and Mutaba'ah. */
+    private val mutabaahViewModel: MutabaahViewModel by viewModels()
     private val appPrefs by lazy { getSharedPreferences("sholatapp_prefs", MODE_PRIVATE) }
     private val azanPlayer by lazy { AzanPlayer(this) }
     private var requestedTab by mutableStateOf<AppTab?>(null)
@@ -173,6 +175,13 @@ class MainActivity : ComponentActivity() {
                         }
 
                         val uiState by viewModel.uiState.collectAsState()
+                        // PrayerViewModel ticks every second in the saved local
+                        // timezone, so this refresh reaches Mutaba'ah exactly
+                        // when the visible local date rolls over.
+                        val activePrayerDateKey = uiState.prayerSchedule?.currentDateKey()
+                        LaunchedEffect(activePrayerDateKey) {
+                            mutabaahViewModel.refresh()
+                        }
                         val userName = remember {
                             appPrefs.getString("user_name", "") ?: ""
                         }
@@ -208,7 +217,8 @@ class MainActivity : ComponentActivity() {
                                         onNotificationClick = { showNotificationHistory = true },
                                         onSettingsClick = { selectedTab = AppTab.PENGATURAN },
                                         onSalatClick = { selectedTab = AppTab.SALAT },
-                                        onMushafClick = { showMushaf = true }
+                                        onMushafClick = { showMushaf = true },
+                                        mutabaahViewModel = mutabaahViewModel
                                     )
                                     AppTab.SALAT -> SalatScreen(
                                         viewModel = viewModel,
@@ -265,7 +275,10 @@ class MainActivity : ComponentActivity() {
 
                                 // Mutabaah overlay, opened from Beranda.
                                 if (showMutabaah) {
-                                    IbadahScreen(onBack = { showMutabaah = false })
+                                    IbadahScreen(
+                                        onBack = { showMutabaah = false },
+                                        mutabaahViewModel = mutabaahViewModel
+                                    )
                                 }
 
                                 // Scheduled Mushaf overlay, opened from Beranda.
@@ -356,7 +369,7 @@ class MainActivity : ComponentActivity() {
         // A checklist tap can be made from the Widget while the app is away.
         // Reload the shared source when the activity becomes visible again.
         viewModel.refreshChecklist()
-        PrayerWidgetReceiver.updateAllWidgets(this)
+        viewModel.refreshWidgets()
     }
 
     override fun onDestroy() {

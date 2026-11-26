@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.Intent
 import com.sholatapp.data.PrayerChecklistStore
 import com.sholatapp.data.PrayerCompletionPolicy
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * Internal-only endpoint for Widget checklist taps. A PendingIntent created by
@@ -26,21 +29,29 @@ class PrayerChecklistReceiver : BroadcastReceiver() {
         val safeDateKey = dateKey ?: return
         val safePrayerKey = prayerKey ?: return
 
-        val schedule = PrayerWidgetReceiver.loadCurrentPrayerSchedule(context) ?: return
-        val checked = PrayerChecklistStore.checkedPrayerKeys(context, safeDateKey)
-        val canToggle = if (safePrayerKey in checked) {
-            PrayerCompletionPolicy.canUnmark(schedule, safeDateKey, safePrayerKey)
-        } else {
-            PrayerCompletionPolicy.canMark(schedule, safeDateKey, safePrayerKey)
-        }
-        if (!canToggle) return
+        val pendingResult = goAsync()
+        val appContext = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val schedule = PrayerWidgetReceiver.loadCurrentPrayerSchedule(appContext) ?: return@launch
+                val checked = PrayerChecklistStore.checkedPrayerKeys(appContext, safeDateKey)
+                val canToggle = if (safePrayerKey in checked) {
+                    PrayerCompletionPolicy.canUnmark(schedule, safeDateKey, safePrayerKey)
+                } else {
+                    PrayerCompletionPolicy.canMark(schedule, safeDateKey, safePrayerKey)
+                }
+                if (!canToggle) return@launch
 
-        if (safePrayerKey in checked) {
-            PrayerChecklistStore.unmarkChecked(context, safeDateKey, safePrayerKey)
-        } else {
-            PrayerChecklistStore.markChecked(context, safeDateKey, safePrayerKey)
+                if (safePrayerKey in checked) {
+                    PrayerChecklistStore.unmarkChecked(appContext, safeDateKey, safePrayerKey)
+                } else {
+                    PrayerChecklistStore.markChecked(appContext, safeDateKey, safePrayerKey)
+                }
+                PrayerWidgetReceiver.updateAllWidgets(appContext)
+            } finally {
+                pendingResult.finish()
+            }
         }
-        PrayerWidgetReceiver.updateAllWidgets(context)
     }
 
     companion object {

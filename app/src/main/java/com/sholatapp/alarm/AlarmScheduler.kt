@@ -21,7 +21,9 @@ class AlarmScheduler(private val context: Context) {
     private val prepMinutes = 20
 
     fun schedulePrayerAlarms(schedule: PrayerSchedule) {
-        cancelAllAlarms()
+        // The local-midnight trigger also keeps installed Widgets current, so
+        // do not cancel it merely because notification times are rebuilt.
+        cancelPrayerAlarms()
         val prepEnabled = prefs.getBoolean("prep_alarm_enabled", true)
 
         schedule.prayerList.forEach { prayer ->
@@ -29,12 +31,29 @@ class AlarmScheduler(private val context: Context) {
             if (prepEnabled) schedulePrepAlarm(prayer, schedule)
         }
 
+        scheduleMidnightWidgetRefresh(schedule)
+    }
+
+    /**
+     * Keeps the date-boundary refresh independent from notification opt-in.
+     * Widgets need a fresh local date even when a user has disabled azan or
+     * preparation notifications.
+     */
+    fun scheduleMidnightWidgetRefresh(schedule: PrayerSchedule) {
         MidnightRescheduleReceiver().scheduleMidnightReschedule(
             context = context,
             latitude = schedule.latitude,
             longitude = schedule.longitude,
             locationName = schedule.locationName,
             timeZoneId = schedule.timeZoneId
+        )
+    }
+
+    /** Keeps an honest empty Widget state fresh before location setup. */
+    fun scheduleMidnightWidgetRefresh(timeZoneId: String) {
+        MidnightRescheduleReceiver().scheduleMidnightReschedule(
+            context = context,
+            timeZoneId = timeZoneId
         )
     }
 
@@ -108,8 +127,8 @@ class AlarmScheduler(private val context: Context) {
         }
     }
 
-    /** Cancel all prayer alarms and the local-midnight rescheduler. */
-    fun cancelAllAlarms() {
+    /** Cancels only the azan and preparation notifications. */
+    fun cancelPrayerAlarms() {
         val prayerKeys = listOf(
             PrayerInfo.FAJR,
             PrayerInfo.DHUHR,
@@ -122,7 +141,15 @@ class AlarmScheduler(private val context: Context) {
             cancelAlarm(key, isPrep = false)
             cancelAlarm(key, isPrep = true)
         }
+    }
 
+    /**
+     * Cancels both notification alarms and the local-midnight Widget refresh.
+     * Normal Settings toggles should use [cancelPrayerAlarms] so date rollover
+     * remains reliable for installed Widgets.
+     */
+    fun cancelAllAlarms() {
+        cancelPrayerAlarms()
         val midnightIntent = Intent(context, MidnightRescheduleReceiver::class.java)
         val midnightPi = PendingIntent.getBroadcast(
             context,

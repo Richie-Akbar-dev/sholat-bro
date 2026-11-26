@@ -23,14 +23,14 @@ jobs:
       - name: Validate bundled Qur'an assets
         run: python3 scripts/validate_quran_assets.py
 
-      - name: Run unit tests and assemble debug APK
+      - name: Run Android lint, unit tests, and assemble debug APK
         shell: bash
         run: |
           set -o pipefail
           # GitHub invokes bash with -e. Disable it around Gradle so the
           # failure tail can be surfaced as a Checks annotation first.
           set +e
-          ./gradlew --no-daemon testDebugUnitTest assembleDebug 2>&1 | tee gradle-build.log
+          ./gradlew --no-daemon lintDebug testDebugUnitTest assembleDebug 2>&1 | tee gradle-build.log
           status="${PIPESTATUS[0]}"
           set -e
           if [ "$status" -ne 0 ]; then

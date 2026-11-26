@@ -14,6 +14,9 @@ import com.sholatapp.MainActivity
 import com.sholatapp.R
 import com.sholatapp.data.DzikirWidgetSelectionStore
 import com.sholatapp.model.DzikirItem
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * Home-screen list Widget for the Dzikir chosen from the app. The provider only
@@ -21,6 +24,29 @@ import com.sholatapp.model.DzikirItem
  * network connection.
  */
 class DzikirWidgetReceiver : AppWidgetProvider() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_DATE_CHANGED -> {
+                // The selected local list is deliberately redrawn at every
+                // date/time boundary as a fallback to the app's midnight
+                // scheduler, including after a launcher or system restart.
+                val pendingResult = goAsync()
+                val appContext = context.applicationContext
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        updateAllWidgets(appContext)
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }
+                return
+            }
+        }
+        super.onReceive(context, intent)
+    }
 
     override fun onUpdate(
         context: Context,

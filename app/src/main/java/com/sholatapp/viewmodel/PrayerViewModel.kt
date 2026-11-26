@@ -1,6 +1,7 @@
 package com.sholatapp.viewmodel
 
 import android.app.Application
+import android.content.SharedPreferences
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.sholatapp.alarm.AlarmScheduler
@@ -18,6 +19,7 @@ import com.sholatapp.location.PrayerLocation
 import com.sholatapp.location.PrayerLocationStore
 import com.sholatapp.model.PrayerSchedule
 import com.sholatapp.notification.NotificationHelper
+import com.sholatapp.widget.DzikirWidgetReceiver
 import com.sholatapp.widget.PrayerWidgetReceiver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -30,6 +32,7 @@ import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.atomic.AtomicLong
 
 data class UiState(
     val isLoading: Boolean = true,
@@ -62,13 +65,24 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
     private val locationHelper = LocationHelper(application)
     private val alarmScheduler = AlarmScheduler(application)
     private val prefs = PrayerLocationStore.preferences(application)
+    private val checklistPreferences = application.getSharedPreferences(
+        "sholat_checklist",
+        android.content.Context.MODE_PRIVATE
+    )
+    private val checklistListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        // A checklist toggle may arrive from the external Widget while the app
+        // remains alive. Reflect its shared source without waiting for resume.
+        loadCheckedPrayers()
+    }
 
     private val _uiState = MutableStateFlow(UiState())
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
+    private val latestChecklistLoadToken = AtomicLong(0L)
 
     private var currentLocation: PrayerLocation? = null
 
     init {
+        checklistPreferences.registerOnSharedPreferenceChangeListener(checklistListener)
         NotificationHelper(application).createNotificationChannel()
 
         val alarmEnabled = prefs.getBoolean("alarm_enabled", true)
@@ -86,6 +100,7 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
 
         currentLocation = PrayerLocationStore.loadLocation(application)
         currentLocation?.let { location -> calculateAndUpdate(location) }
+            ?: alarmScheduler.scheduleMidnightWidgetRefresh(TimeZone.getDefault().id)
         loadCheckedPrayers()
 
         // A cached location gives an immediate timetable, then GPS refreshes it.
@@ -99,12 +114,34 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
     /** Load checked prayers from the date-and-prayer-keyed source shared with the Widget. */
     private fun loadCheckedPrayers() {
         val today = currentDateKey()
-        val checked = PrayerChecklistStore.checkedPrayerKeys(getApplication(), today)
-        _uiState.update { it.copy(checkedPrayers = checked) }
+        val loadToken = latestChecklistLoadToken.incrementAndGet()
+        viewModelScope.launch {
+            val checked = withContext(Dispatchers.IO) {
+                PrayerChecklistStore.checkedPrayerKeys(getApplication(), today)
+            }
+            // Do not publish yesterday's result, or a superseded preference
+            // read, when a Widget/user action races with this load.
+            if (loadToken == latestChecklistLoadToken.get() && today == currentDateKey()) {
+                _uiState.update { it.copy(checkedPrayers = checked) }
+            }
+        }
     }
 
     /** Reloads Widget changes when the activity returns to the foreground. */
     fun refreshChecklist() = loadCheckedPrayers()
+
+    /**
+     * Redraws every installed local Widget away from the UI dispatcher. The
+     * Salat provider recalculates prayer data and renders clock bitmaps, while
+     * the Dzikir provider re-reads its independently selected local list.
+     */
+    fun refreshWidgets() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val appContext = getApplication<Application>()
+            PrayerWidgetReceiver.updateAllWidgets(appContext)
+            DzikirWidgetReceiver.updateAllWidgets(appContext)
+        }
+    }
 
     /**
      * Marks a prayer only after its scheduled start time on the current local
@@ -116,8 +153,11 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
         if (!PrayerCompletionPolicy.canMark(schedule, today, nameKey)) return
 
         if (PrayerChecklistStore.markChecked(getApplication(), today, nameKey)) {
+            // Keep the visible Salat cards responsive; the shared-store read
+            // immediately after this confirms the authoritative result.
+            _uiState.update { it.copy(checkedPrayers = it.checkedPrayers + nameKey) }
             loadCheckedPrayers()
-            PrayerWidgetReceiver.updateAllWidgets(getApplication())
+            refreshWidgets()
         }
     }
 
@@ -128,8 +168,9 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
         if (!PrayerCompletionPolicy.canUnmark(schedule, today, nameKey)) return
 
         if (PrayerChecklistStore.unmarkChecked(getApplication(), today, nameKey)) {
+            _uiState.update { it.copy(checkedPrayers = it.checkedPrayers - nameKey) }
             loadCheckedPrayers()
-            PrayerWidgetReceiver.updateAllWidgets(getApplication())
+            refreshWidgets()
         }
     }
 
@@ -192,14 +233,16 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
             calculateAndUpdate(location)
             loadCheckedPrayers()
         } else {
+            val activeTimeZoneId = timeZoneId ?: TimeZone.getDefault().id
             _uiState.update {
                 it.copy(
-                    timeZoneId = timeZoneId ?: TimeZone.getDefault().id,
+                    timeZoneId = activeTimeZoneId,
                     isTimeZoneOverridden = timeZoneId != null,
                     isLocationAvailable = false
                 )
             }
-            PrayerWidgetReceiver.updateAllWidgets(getApplication())
+            alarmScheduler.scheduleMidnightWidgetRefresh(activeTimeZoneId)
+            refreshWidgets()
         }
     }
 
@@ -212,7 +255,7 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
         PrayerCalculationPreferences.set(getApplication(), method)
         _uiState.update { it.copy(calculationMethod = method) }
         currentLocation?.let(::calculateAndUpdate)
-            ?: PrayerWidgetReceiver.updateAllWidgets(getApplication())
+            ?: refreshWidgets()
     }
 
     /**
@@ -287,8 +330,12 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
                 loadCheckedPrayers()
                 if (_uiState.value.isAlarmEnabled) {
                     alarmScheduler.schedulePrayerAlarms(schedule)
+                } else {
+                    // Notification opt-out must not disable the local-midnight
+                    // refresh used by the installed Widgets.
+                    alarmScheduler.scheduleMidnightWidgetRefresh(schedule)
                 }
-                PrayerWidgetReceiver.updateAllWidgets(getApplication())
+                refreshWidgets()
             }.onFailure { exception ->
                 _uiState.update {
                     it.copy(
@@ -315,7 +362,7 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
                     // at the prayer-location midnight, not just its checklist.
                     currentLocation?.let(::calculateAndUpdate)
                     loadCheckedPrayers()
-                    PrayerWidgetReceiver.updateAllWidgets(getApplication())
+                    refreshWidgets()
                 }
                 val timeStr = String.format(
                     Locale.getDefault(),
@@ -337,10 +384,14 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
         if (enabled) {
             _uiState.value.prayerSchedule?.let(alarmScheduler::schedulePrayerAlarms)
         } else {
-            alarmScheduler.cancelAllAlarms()
+            // Keep local midnight alive for Widgets even with notification
+            // alerts disabled. Only prayer/preparation PendingIntents stop.
+            alarmScheduler.cancelPrayerAlarms()
+            _uiState.value.prayerSchedule?.let(alarmScheduler::scheduleMidnightWidgetRefresh)
             PrayerAlarmReceiver.cancelDndDisable(getApplication())
             DndHelper.restoreDndIfOwned(getApplication())
         }
+        refreshWidgets()
     }
 
     fun togglePrepAlarm(enabled: Boolean) {
@@ -350,6 +401,7 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
         if (_uiState.value.isAlarmEnabled) {
             _uiState.value.prayerSchedule?.let(alarmScheduler::schedulePrayerAlarms)
         }
+        refreshWidgets()
     }
 
     fun toggleDnd(enabled: Boolean) {
@@ -359,6 +411,7 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
             PrayerAlarmReceiver.cancelDndDisable(getApplication())
             DndHelper.restoreDndIfOwned(getApplication())
         }
+        refreshWidgets()
     }
 
     fun toggleMonthlyView(show: Boolean) {
@@ -368,6 +421,11 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
     fun checkAzanAvailability() {
         val azanPlayer = AzanPlayer(getApplication())
         _uiState.update { it.copy(isAzanDownloaded = azanPlayer.isAzanAvailable()) }
+    }
+
+    override fun onCleared() {
+        checklistPreferences.unregisterOnSharedPreferenceChangeListener(checklistListener)
+        super.onCleared()
     }
 
     private fun currentDateKey(): String {

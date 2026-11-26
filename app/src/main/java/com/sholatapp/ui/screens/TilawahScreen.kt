@@ -40,10 +40,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +65,7 @@ import com.sholatapp.data.TilawahData
 import com.sholatapp.data.TilawahProgressInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
@@ -79,42 +80,88 @@ fun MushafScheduleScreen(
     onBack: () -> Unit
 ) {
     var refreshKey by remember { mutableIntStateOf(0) }
-    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val todayMarker = remember(nowMillis) { TilawahData.currentPlanDateKey(context) }
+    var planDateKey by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
-    // Preserve the existing local-plan refresh cadence while the screen stays open.
-    LaunchedEffect(Unit) {
+    // Read the location-aware plan day away from composition. The value only
+    // changes at the actual local date boundary, so expensive plan/streak work
+    // is not repeated once per clock tick while this screen remains open.
+    LaunchedEffect(context) {
         while (true) {
+            val nextDateKey = withContext(Dispatchers.IO) {
+                TilawahData.currentPlanDateKey(context)
+            }
+            if (nextDateKey != planDateKey) planDateKey = nextDateKey
             delay(60_000)
-            nowMillis = System.currentTimeMillis()
         }
     }
 
-    val progress = remember(refreshKey, todayMarker) { TilawahData.getProgress(context) }
-    val portion = remember(refreshKey, todayMarker, progress.startVerse, progress.versesPerDay) {
-        TilawahData.getTodayPortion(context)
+    val plan by produceState<MushafSchedulePlan?>(
+        initialValue = null,
+        key1 = refreshKey,
+        key2 = planDateKey
+    ) {
+        val expectedDateKey = planDateKey
+        if (expectedDateKey != null) {
+            value = withContext(Dispatchers.IO) {
+                val progress = TilawahData.getProgress(context)
+                MushafSchedulePlan(
+                    dateKey = expectedDateKey,
+                    progress = progress,
+                    portion = TilawahData.getTodayPortion(context)
+                )
+            }
+        }
     }
+
+    val portion = plan?.portion.orEmpty()
     val verses by produceState<List<QuranVerse>?>(
         initialValue = null,
-        key1 = portion,
-        key2 = todayMarker
+        key1 = plan?.dateKey,
+        key2 = portion
     ) {
-        value = withContext(Dispatchers.IO) {
-            runCatching { QuranLocalData.getPortion(context, portion) }.getOrDefault(emptyList())
+        value = if (plan == null) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching { QuranLocalData.getPortion(context, portion) }.getOrDefault(emptyList())
+            }
         }
+    }
+
+    val loadedPlan = plan
+    if (loadedPlan == null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(QuranMubinColors.Canvas),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator(color = QuranMubinColors.Hero)
+        }
+        return
     }
 
     MushafScheduleContent(
-        progress = progress,
-        portion = portion,
+        progress = loadedPlan.progress,
+        portion = loadedPlan.portion,
         verses = verses,
         onBack = onBack,
         onConfirmToday = {
-            TilawahData.markTodayAsRead(context)
-            refreshKey++
+            scope.launch {
+                withContext(Dispatchers.IO) { TilawahData.markTodayAsRead(context) }
+                refreshKey++
+            }
         }
     )
 }
+
+/** A complete local plan snapshot; loaded outside Compose's UI dispatcher. */
+private data class MushafSchedulePlan(
+    val dateKey: String,
+    val progress: TilawahProgressInfo,
+    val portion: List<TilawahAyahRef>
+)
 
 /**
  * Stateless visual boundary for scheduled local reading. Preferences, current
