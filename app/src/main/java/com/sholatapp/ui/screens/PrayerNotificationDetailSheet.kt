@@ -190,6 +190,7 @@ internal fun PrayerNotificationDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .testTag("prayer_notification_detail_sheet")
                 .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, top = 5.dp, end = 16.dp, bottom = 30.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)

@@ -5,9 +5,8 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -86,7 +85,7 @@ class MubinOfflineSmokeTest {
     @Test
     fun dzikirPickerPersistsLocally_andPlusOneUpdatesTheDailySummary() {
         launchMain()
-        composeRule.onNodeWithContentDescription("Zikir & Doa").performClick()
+        composeRule.onNodeWithTag("bottom_navigation_ZIKIR_DOA").performClick()
         waitForText("Pilih Widget")
 
         // The old per-card Widget toggle must not return; selection belongs in
@@ -131,6 +130,7 @@ class MubinOfflineSmokeTest {
             }
         )
 
+        waitForTag("prayer_notification_detail_sheet")
         waitForText("Waktu Salat Subuh Telah Tiba")
         composeRule.onNodeWithText("Masjid/area lokal · Area sekitar koordinat Surabaya")
             .assertIsDisplayed()
@@ -142,7 +142,7 @@ class MubinOfflineSmokeTest {
     @Test
     fun settingsRemainLocal_andProfileLoadsWithoutAccount() {
         launchMain()
-        composeRule.onNodeWithContentDescription("Pengaturan").performClick()
+        composeRule.onNodeWithTag("bottom_navigation_PENGATURAN").performClick()
         waitForText("Metode Perhitungan")
 
         composeRule.onNodeWithTag("calculation_method").performScrollTo().performClick()
@@ -170,18 +170,26 @@ class MubinOfflineSmokeTest {
 
     private fun launchMain(intent: Intent = Intent(context, MainActivity::class.java)) {
         scenario = ActivityScenario.launch(intent)
-        waitForContentDescription("Zikir & Doa")
+        waitForTag("bottom_navigation_ZIKIR_DOA")
     }
 
     private fun waitForText(text: String) {
-        composeRule.waitUntil(timeoutMillis = UI_TIMEOUT_MS) {
-            composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        try {
+            composeRule.waitUntil(timeoutMillis = UI_TIMEOUT_MS) {
+                composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+            }
+        } catch (failure: Throwable) {
+            throw AssertionError("Timed out waiting for text: $text", failure)
         }
     }
 
-    private fun waitForContentDescription(description: String) {
-        composeRule.waitUntil(timeoutMillis = UI_TIMEOUT_MS) {
-            composeRule.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
+    private fun waitForTag(tag: String) {
+        try {
+            composeRule.waitUntil(timeoutMillis = UI_TIMEOUT_MS) {
+                composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+            }
+        } catch (failure: Throwable) {
+            throw AssertionError("Timed out waiting for test tag: $tag", failure)
         }
     }
 

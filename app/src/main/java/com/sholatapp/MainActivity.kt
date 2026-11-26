@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -527,6 +528,7 @@ internal fun BottomNavBar(selectedTab: AppTab, onTabSelected: (AppTab) -> Unit) 
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 52.dp)
+                        .testTag("bottom_navigation_${tab.name}")
                         .clip(RoundedCornerShape(16.dp))
                         .semantics(mergeDescendants = true) {
                             contentDescription = tab.label
