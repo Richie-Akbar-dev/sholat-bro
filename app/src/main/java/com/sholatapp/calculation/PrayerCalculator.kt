@@ -16,18 +16,9 @@ import kotlin.math.*
  */
 object PrayerCalculator {
 
-    // KEMENAG RI parameters. Altitudes are degrees relative to the horizon.
-    private const val FAJR_ALTITUDE = -20.0
-    private const val ISHA_ALTITUDE = -18.0
+    // The sunrise/sunset altitude is astronomical and stays shared across the
+    // locally selectable prayer conventions below.
     private const val SUNRISE_SUNSET_ALTITUDE = -0.8333
-    private const val ASR_FACTOR = 1.0 // Syafi'i: shadow = object + noon shadow
-
-    /**
-     * A two-minute ihtiyat is applied to the beginning of each prayer time.
-     * Sunrise is moved two minutes earlier because it is the end of the Subuh
-     * window, not the beginning of a prayer time.
-     */
-    private const val IKHTIYAT_MINUTES = 2.0
 
     // Mecca coordinates for Qibla
     const val KAABA_LAT = 21.4225
@@ -46,7 +37,8 @@ object PrayerCalculator {
         latitude: Double,
         longitude: Double,
         locationName: String = "",
-        timeZone: TimeZone = calendar.timeZone
+        timeZone: TimeZone = calendar.timeZone,
+        method: PrayerCalculationMethod = PrayerCalculationMethod.KEMENAG_RI
     ): PrayerSchedule {
         require(latitude in -90.0..90.0) { "Latitude harus berada di antara -90 dan 90" }
         require(longitude in -180.0..180.0) { "Longitude harus berada di antara -180 dan 180" }
@@ -65,18 +57,20 @@ object PrayerCalculator {
         val dhuhrRaw = 12.0 - (longitude / 15.0) - (solar.equationOfTimeMinutes / 60.0) + timezoneOffsetHours
 
         val sunriseHourAngle = getHourAngle(latRad, decRad, SUNRISE_SUNSET_ALTITUDE)
-        val fajrHourAngle = getHourAngle(latRad, decRad, FAJR_ALTITUDE)
-        val ishaHourAngle = getHourAngle(latRad, decRad, ISHA_ALTITUDE)
-        val asrHourAngle = getAsrHourAngle(latRad, decRad, ASR_FACTOR)
+        val fajrHourAngle = getHourAngle(latRad, decRad, method.fajrAltitude)
+        val ishaHourAngle = getHourAngle(latRad, decRad, method.ishaAltitude)
+        val asrHourAngle = getAsrHourAngle(latRad, decRad, method.asrFactor)
+        val ihtiyatHours = method.ihtiyatMinutes / 60.0
 
-        // Apply ihtiyat after astronomical times are calculated. Sunrise marks
-        // the end of Subuh, therefore it is shifted in the opposite direction.
-        val fajrTime = dhuhrRaw - fajrHourAngle + IKHTIYAT_MINUTES / 60.0
-        val sunriseTime = dhuhrRaw - sunriseHourAngle - IKHTIYAT_MINUTES / 60.0
-        val dhuhrTime = dhuhrRaw + IKHTIYAT_MINUTES / 60.0
-        val asrTime = dhuhrRaw + asrHourAngle + IKHTIYAT_MINUTES / 60.0
-        val maghribTime = dhuhrRaw + sunriseHourAngle + IKHTIYAT_MINUTES / 60.0
-        val ishaTime = dhuhrRaw + ishaHourAngle + IKHTIYAT_MINUTES / 60.0
+        // Apply any selected local convention's ihtiyat after astronomical
+        // times are calculated. Sunrise marks the end of Subuh, so it shifts
+        // in the opposite direction from prayer starts.
+        val fajrTime = dhuhrRaw - fajrHourAngle + ihtiyatHours
+        val sunriseTime = dhuhrRaw - sunriseHourAngle - ihtiyatHours
+        val dhuhrTime = dhuhrRaw + ihtiyatHours
+        val asrTime = dhuhrRaw + asrHourAngle + ihtiyatHours
+        val maghribTime = dhuhrRaw + sunriseHourAngle + ihtiyatHours
+        val ishaTime = dhuhrRaw + ishaHourAngle + ihtiyatHours
 
         val dateStr = "${localCalendar.get(Calendar.DAY_OF_MONTH)}/${localCalendar.get(Calendar.MONTH) + 1}/${localCalendar.get(Calendar.YEAR)}"
         val schedule = PrayerSchedule(
@@ -105,7 +99,8 @@ object PrayerCalculator {
         longitude: Double,
         locationName: String = "",
         days: Int = 30,
-        timeZone: TimeZone = TimeZone.getDefault()
+        timeZone: TimeZone = TimeZone.getDefault(),
+        method: PrayerCalculationMethod = PrayerCalculationMethod.KEMENAG_RI
     ): List<PrayerSchedule> {
         require(days > 0) { "Jumlah hari harus lebih dari 0" }
 
@@ -120,7 +115,8 @@ object PrayerCalculator {
                 latitude = latitude,
                 longitude = longitude,
                 locationName = locationName,
-                timeZone = timeZone
+                timeZone = timeZone,
+                method = method
             )
         }
         return schedules

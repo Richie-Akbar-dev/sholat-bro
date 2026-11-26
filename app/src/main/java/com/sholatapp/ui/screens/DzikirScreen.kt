@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,14 +30,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -46,6 +51,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,6 +59,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,11 +75,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sholatapp.data.DzikirData
+import com.sholatapp.data.DzikirWidgetSelectionStore
 import com.sholatapp.model.DzikirCategory
 import com.sholatapp.model.DzikirItem
 import com.sholatapp.model.PrayerSchedule
 import com.sholatapp.ui.theme.MubinColors
+import com.sholatapp.widget.DzikirWidgetReceiver
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private object DzikirMubinColors {
     val Canvas = MubinColors.WarmOffWhite
@@ -113,6 +126,17 @@ fun DzikirScreen(
     var selectedCategory by remember { mutableStateOf(DzikirCategory.PAGI) }
     var focusedItemId by rememberSaveable { mutableStateOf<String?>(null) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var showWidgetPicker by rememberSaveable { mutableStateOf(false) }
+    var selectedWidgetIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val widgetSelectionScope = rememberCoroutineScope()
+
+    // Selection data can include all 22 locally bundled entries. Read it away
+    // from the UI thread, then keep the visual count statefully in sync.
+    LaunchedEffect(context) {
+        selectedWidgetIds = withContext(Dispatchers.IO) {
+            DzikirWidgetSelectionStore.selectedIds(context)
+        }
+    }
 
     // Keep the active post-prayer slot aligned with the schedule without a
     // network request, alarm, or screen relaunch.
@@ -163,6 +187,7 @@ fun DzikirScreen(
         totalItemCount = allDzikir.size,
         totalCompleted = totalCompleted,
         completedInCategory = completedInCategory,
+        selectedWidgetCount = selectedWidgetIds.size,
         afterPrayerWindow = afterPrayerWindow,
         focusedItem = focusedItem,
         countFor = { item -> progressMap[item.id] ?: 0 },
@@ -187,9 +212,28 @@ fun DzikirScreen(
             }
         },
         onPulseHaptic = { triggerDzikirHaptic(context) },
+        onChooseWidget = { showWidgetPicker = true },
         onQuranClick = onQuranClick,
         onDoaClick = onDoaClick
     )
+
+    if (showWidgetPicker) {
+        DzikirWidgetPickerDialog(
+            allDzikir = allDzikir,
+            selectedIds = selectedWidgetIds,
+            onDismiss = { showWidgetPicker = false },
+            onSave = { updatedIds ->
+                selectedWidgetIds = updatedIds
+                showWidgetPicker = false
+                widgetSelectionScope.launch {
+                    withContext(Dispatchers.IO) {
+                        DzikirWidgetSelectionStore.saveSelection(context, updatedIds)
+                        DzikirWidgetReceiver.updateAllWidgets(context)
+                    }
+                }
+            }
+        )
+    }
 }
 
 /**
@@ -204,6 +248,7 @@ internal fun DzikirScreenContent(
     totalItemCount: Int,
     totalCompleted: Int,
     completedInCategory: Int,
+    selectedWidgetCount: Int,
     afterPrayerWindow: DzikirPrayerWindow,
     focusedItem: DzikirItem?,
     countFor: (DzikirItem) -> Int,
@@ -214,6 +259,7 @@ internal fun DzikirScreenContent(
     onResetCount: (DzikirItem) -> Unit,
     onNextItem: (DzikirItem) -> Unit,
     onPulseHaptic: () -> Unit,
+    onChooseWidget: () -> Unit,
     onQuranClick: () -> Unit,
     onDoaClick: () -> Unit
 ) {
@@ -226,10 +272,12 @@ internal fun DzikirScreenContent(
             totalItemCount = totalItemCount,
             totalCompleted = totalCompleted,
             completedInCategory = completedInCategory,
+            selectedWidgetCount = selectedWidgetCount,
             afterPrayerWindow = afterPrayerWindow,
             countFor = countFor,
             onCategorySelected = onCategorySelected,
             onOpenItem = onOpenItem,
+            onChooseWidget = onChooseWidget,
             onQuranClick = onQuranClick,
             onDoaClick = onDoaClick
         )
@@ -256,10 +304,12 @@ private fun DzikirListContent(
     totalItemCount: Int,
     totalCompleted: Int,
     completedInCategory: Int,
+    selectedWidgetCount: Int,
     afterPrayerWindow: DzikirPrayerWindow,
     countFor: (DzikirItem) -> Int,
     onCategorySelected: (DzikirCategory) -> Unit,
     onOpenItem: (DzikirItem) -> Unit,
+    onChooseWidget: () -> Unit,
     onQuranClick: () -> Unit,
     onDoaClick: () -> Unit
 ) {
@@ -272,7 +322,9 @@ private fun DzikirListContent(
     ) {
         DzikirListHero(
             selectedCategory = selectedCategory,
+            selectedWidgetCount = selectedWidgetCount,
             onCategorySelected = onCategorySelected,
+            onChooseWidget = onChooseWidget,
             onQuranClick = onQuranClick,
             onDoaClick = onDoaClick
         )
@@ -318,7 +370,9 @@ private fun DzikirListContent(
 @Composable
 private fun DzikirListHero(
     selectedCategory: DzikirCategory,
+    selectedWidgetCount: Int,
     onCategorySelected: (DzikirCategory) -> Unit,
+    onChooseWidget: () -> Unit,
     onQuranClick: () -> Unit,
     onDoaClick: () -> Unit
 ) {
@@ -427,8 +481,186 @@ private fun DzikirListHero(
                     )
                 }
             }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(onClick = onChooseWidget),
+                color = Color.White.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MenuBook,
+                        contentDescription = null,
+                        tint = DzikirMubinColors.Gold,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(9.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Pilih Widget",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (selectedWidgetCount == 0) {
+                                "Tentukan zikir yang tampil di layar utama"
+                            } else {
+                                "$selectedWidgetCount zikir dipilih untuk Widget"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DzikirMubinColors.HeroTextMuted
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = "Pilih zikir untuk Widget",
+                        tint = DzikirMubinColors.Gold,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun DzikirWidgetPickerDialog(
+    allDzikir: List<DzikirItem>,
+    selectedIds: Set<String>,
+    onDismiss: () -> Unit,
+    onSave: (Set<String>) -> Unit
+) {
+    var workingSelection by remember(selectedIds) { mutableStateOf(selectedIds) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Pilih Zikir untuk Widget",
+                style = MaterialTheme.typography.titleMedium,
+                color = DzikirMubinColors.Hero,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column {
+                Text(
+                    text = "Pilih lebih dari satu zikir. Pilihan ini hanya tampil pada Widget layar utama dan tetap tersimpan di perangkat.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DzikirMubinColors.TextSecondary,
+                    lineHeight = 18.sp
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    DzikirCategory.entries.forEach { category ->
+                        val categoryItems = allDzikir.filter { it.category == category }
+                        if (categoryItems.isNotEmpty()) {
+                            item(key = "widget_category_${category.name}") {
+                                Text(
+                                    text = category.displayName.uppercase(Locale("id", "ID")),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = DzikirMubinColors.Gold,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.6.sp,
+                                    modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp)
+                                )
+                            }
+                            items(categoryItems, key = { it.id }) { item ->
+                                val checked = item.id in workingSelection
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            workingSelection = if (checked) {
+                                                workingSelection - item.id
+                                            } else {
+                                                workingSelection + item.id
+                                            }
+                                        },
+                                    color = if (checked) DzikirMubinColors.GoldSoft else DzikirMubinColors.Card,
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (checked) DzikirMubinColors.Gold.copy(alpha = 0.6f) else DzikirMubinColors.CardBorder
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(start = 10.dp, top = 8.dp, end = 6.dp, bottom = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Checkbox(
+                                            checked = checked,
+                                            onCheckedChange = { isChecked ->
+                                                workingSelection = if (isChecked) {
+                                                    workingSelection + item.id
+                                                } else {
+                                                    workingSelection - item.id
+                                                }
+                                            },
+                                            colors = CheckboxDefaults.colors(
+                                                checkedColor = DzikirMubinColors.Gold,
+                                                checkmarkColor = DzikirMubinColors.Hero,
+                                                uncheckedColor = DzikirMubinColors.TextSecondary
+                                            )
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = item.latin,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = DzikirMubinColors.TextPrimary,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = item.translation,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = DzikirMubinColors.TextSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(workingSelection) }) {
+                Text(
+                    text = "Simpan (${workingSelection.size})",
+                    color = DzikirMubinColors.Hero,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = "Batal",
+                    color = DzikirMubinColors.TextSecondary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    )
 }
 
 @Composable

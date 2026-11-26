@@ -68,7 +68,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sholatapp.R
-import com.sholatapp.calculation.PrayerCalculator
 import com.sholatapp.model.PrayerInfo
 import com.sholatapp.model.PrayerSchedule
 import com.sholatapp.ui.theme.MubinColors
@@ -138,25 +137,14 @@ internal fun SalatScreenContent(
         selectedOffset = 0
     }
 
-    val selectedSchedule = remember(
-        currentSchedule,
-        selectedDay.startOfDayMillis
-    ) {
+    // Monthly schedules are calculated by PrayerViewModel on Dispatchers.IO.
+    // Reading the cached local result here avoids astronomical work during UI
+    // composition and guarantees this strip uses the selected method too.
+    val selectedSchedule = remember(currentSchedule, uiState.monthlySchedule, selectedDay.offset) {
         when {
             currentSchedule == null -> null
             selectedDay.offset == 0 -> currentSchedule
-            else -> runCatching {
-                val selectedCalendar = Calendar.getInstance(currentSchedule.timeZone).apply {
-                    timeInMillis = selectedDay.startOfDayMillis
-                }
-                PrayerCalculator.calculatePrayerTimes(
-                    calendar = selectedCalendar,
-                    latitude = currentSchedule.latitude,
-                    longitude = currentSchedule.longitude,
-                    locationName = currentSchedule.locationName,
-                    timeZone = currentSchedule.timeZone
-                )
-            }.getOrNull()
+            else -> uiState.monthlySchedule.getOrNull(selectedDay.offset)
         }
     }
 

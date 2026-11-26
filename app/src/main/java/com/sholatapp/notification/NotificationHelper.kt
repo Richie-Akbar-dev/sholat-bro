@@ -8,6 +8,10 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.sholatapp.MainActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Helper for creating and showing prayer time notifications.
@@ -22,6 +26,16 @@ class NotificationHelper(private val context: Context) {
         const val PREP_CHANNEL_ID = "prep_alarm_channel"
         const val PREP_CHANNEL_NAME = "Pengingat Sholat"
         const val PREP_CHANNEL_DESC = "Alarm 20 menit sebelum waktu sholat"
+
+        const val EXTRA_OPEN_PRAYER_DETAIL = "open_prayer_notification_detail"
+        const val EXTRA_PRAYER_NAME = "notification_prayer_name"
+        const val EXTRA_PRAYER_TIME = "notification_prayer_time"
+        const val EXTRA_NOTIFICATION_TYPE = "notification_type"
+        const val EXTRA_NOTIFICATION_TITLE = "notification_title"
+        const val EXTRA_NOTIFICATION_TIMESTAMP = "notification_timestamp"
+
+        /** JSON archive work must not occupy an alarm receiver's main thread. */
+        private val historyScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 
     private val notificationManager =
@@ -68,27 +82,20 @@ class NotificationHelper(private val context: Context) {
     fun showPrayerNotification(
         prayerName: String,
         prayerTime: String,
-        notificationId: Int
+        notificationId: Int,
+        onHistoryArchived: (() -> Unit)? = null
     ) {
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            notificationId,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
         val title = "Waktunya $prayerName!"
         val message = "Sudah masuk waktu $prayerName pukul $prayerTime. Segera laksanakan sholat."
-        NotificationHistoryStore.record(
-            context = context,
+        val timestamp = System.currentTimeMillis()
+        val pendingIntent = prayerDetailPendingIntent(
+            notificationId = notificationId,
+            prayerName = prayerName,
+            prayerTime = prayerTime,
             title = title,
-            message = message,
-            type = "prayer"
+            type = "prayer",
+            timestampMillis = timestamp
         )
-
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title)
@@ -102,6 +109,15 @@ class NotificationHelper(private val context: Context) {
             .build()
 
         notificationManager.notify(notificationId, notification)
+        recordHistory(
+            title = title,
+            message = message,
+            type = "prayer",
+            prayerName = prayerName,
+            prayerTime = prayerTime,
+            timestampMillis = timestamp,
+            onHistoryArchived = onHistoryArchived
+        )
     }
 
     /**
@@ -110,27 +126,20 @@ class NotificationHelper(private val context: Context) {
     fun showPrepNotification(
         prayerName: String,
         prayerTime: String,
-        notificationId: Int
+        notificationId: Int,
+        onHistoryArchived: (() -> Unit)? = null
     ) {
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            notificationId,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
         val title = "Bangun! $prayerName dalam 20 menit"
         val message = "Waktu $prayerName pukul $prayerTime. Segera bersiap-siap dan berwudhu."
-        NotificationHistoryStore.record(
-            context = context,
+        val timestamp = System.currentTimeMillis()
+        val pendingIntent = prayerDetailPendingIntent(
+            notificationId = notificationId,
+            prayerName = prayerName,
+            prayerTime = prayerTime,
             title = title,
-            message = message,
-            type = "prep"
+            type = "prep",
+            timestampMillis = timestamp
         )
-
         val notification = NotificationCompat.Builder(context, PREP_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle(title)
@@ -144,6 +153,71 @@ class NotificationHelper(private val context: Context) {
             .build()
 
         notificationManager.notify(notificationId, notification)
+        recordHistory(
+            title = title,
+            message = message,
+            type = "prep",
+            prayerName = prayerName,
+            prayerTime = prayerTime,
+            timestampMillis = timestamp,
+            onHistoryArchived = onHistoryArchived
+        )
+    }
+
+    private fun recordHistory(
+        title: String,
+        message: String,
+        type: String,
+        prayerName: String,
+        prayerTime: String,
+        timestampMillis: Long,
+        onHistoryArchived: (() -> Unit)?
+    ) {
+        historyScope.launch {
+            try {
+                runCatching {
+                    NotificationHistoryStore.record(
+                        context = context.applicationContext,
+                        title = title,
+                        message = message,
+                        type = type,
+                        prayerName = prayerName,
+                        prayerTime = prayerTime,
+                        timestampMillis = timestampMillis
+                    )
+                }
+            } finally {
+                // A BroadcastReceiver can retain its async lifecycle until the
+                // archive finishes, while ordinary callers can omit this hook.
+                onHistoryArchived?.invoke()
+            }
+        }
+    }
+
+    private fun prayerDetailPendingIntent(
+        notificationId: Int,
+        prayerName: String,
+        prayerTime: String,
+        title: String,
+        type: String,
+        timestampMillis: Long
+    ): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_OPEN_PRAYER_DETAIL, true)
+            putExtra(EXTRA_PRAYER_NAME, prayerName)
+            putExtra(EXTRA_PRAYER_TIME, prayerTime)
+            putExtra(EXTRA_NOTIFICATION_TYPE, type)
+            putExtra(EXTRA_NOTIFICATION_TITLE, title)
+            putExtra(EXTRA_NOTIFICATION_TIMESTAMP, timestampMillis)
+        }
+        return PendingIntent.getActivity(
+            context,
+            notificationId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 
     fun cancelNotification(notificationId: Int) {

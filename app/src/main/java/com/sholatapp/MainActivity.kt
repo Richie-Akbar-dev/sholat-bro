@@ -36,12 +36,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.sholatapp.azan.AzanPlayer
+import com.sholatapp.data.LocalPrayerPlaceStore
 import com.sholatapp.ui.theme.MubinColors
 import com.sholatapp.ui.theme.SholatAppTheme
 import com.sholatapp.ui.screens.*
 import com.sholatapp.widget.PrayerWidgetReceiver
 import com.sholatapp.viewmodel.PrayerViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 enum class AppTab(
     val label: String,
@@ -65,6 +68,8 @@ class MainActivity : ComponentActivity() {
     // A separate event counter lets a second Widget tap reopen Salat even when
     // the requested tab value is already SALAT.
     private var requestedTabEvent by mutableIntStateOf(0)
+    private var requestedNotificationDetail by mutableStateOf<PrayerNotificationDetail?>(null)
+    private var requestedNotificationDetailEvent by mutableIntStateOf(0)
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -77,6 +82,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedTab = tabForIntent(intent)
+        requestedNotificationDetail = prayerNotificationDetailFromIntent(intent)
 
         val isFirstRun = appPrefs.getBoolean("is_first_run", true)
         val hasChosenAzan = azanPlayer.hasSelectedAzan()
@@ -141,13 +147,23 @@ class MainActivity : ComponentActivity() {
                         var showMutabaah by remember { mutableStateOf(false) }
                         var showNotificationHistory by remember { mutableStateOf(false) }
                         var showAzanPicker by remember { mutableStateOf(false) }
+                        var showProfile by remember { mutableStateOf(false) }
+                        var notificationDetail by remember { mutableStateOf(requestedNotificationDetail) }
+                        var nearestMosqueName by remember { mutableStateOf("") }
                         val hasOpenOverlay = showKiblat || showMushaf || showQuran || showDoa ||
-                            showMutabaah || showNotificationHistory || showAzanPicker
+                            showMutabaah || showNotificationHistory || showAzanPicker || showProfile ||
+                            notificationDetail != null
+
+                        LaunchedEffect(requestedNotificationDetailEvent) {
+                            requestedNotificationDetail?.let { notificationDetail = it }
+                        }
 
                         BackHandler(enabled = hasOpenOverlay) {
                             when {
                                 showAzanPicker -> showAzanPicker = false
+                                notificationDetail != null -> notificationDetail = null
                                 showNotificationHistory -> showNotificationHistory = false
+                                showProfile -> showProfile = false
                                 showDoa -> showDoa = false
                                 showQuran -> showQuran = false
                                 showMushaf -> showMushaf = false
@@ -159,6 +175,14 @@ class MainActivity : ComponentActivity() {
                         val uiState by viewModel.uiState.collectAsState()
                         val userName = remember {
                             appPrefs.getString("user_name", "") ?: ""
+                        }
+                        LaunchedEffect(uiState.locationAddress, notificationDetail?.timestampMillis) {
+                            nearestMosqueName = withContext(Dispatchers.IO) {
+                                LocalPrayerPlaceStore.displayName(
+                                    this@MainActivity,
+                                    uiState.locationAddress
+                                )
+                            }
                         }
 
                         Scaffold(
@@ -220,7 +244,9 @@ class MainActivity : ComponentActivity() {
                                                 android.widget.Toast.LENGTH_SHORT
                                             ).show()
                                         },
-                                        onChangeAzan = { showAzanPicker = true }
+                                        onChangeAzan = { showAzanPicker = true },
+                                        onCalculationMethodChange = { viewModel.setCalculationMethod(it) },
+                                        onProfileClick = { showProfile = true }
                                     )
                                 }
 
@@ -266,7 +292,32 @@ class MainActivity : ComponentActivity() {
                                 // Notification history overlay, opened from Home.
                                 if (showNotificationHistory) {
                                     NotificationHistoryScreen(
-                                        onBack = { showNotificationHistory = false }
+                                        onBack = { showNotificationHistory = false },
+                                        onOpenPrayerDetail = { notificationDetail = it }
+                                    )
+                                }
+
+                                // Local Profile overlay, opened from Settings identity.
+                                if (showProfile) {
+                                    ProfileScreen(
+                                        userName = userName,
+                                        onBack = { showProfile = false }
+                                    )
+                                }
+
+                                // Notification detail can be opened from history or a real
+                                // Android notification; its journal shortcut opens Mutaba'ah.
+                                notificationDetail?.let { detail ->
+                                    PrayerNotificationDetailSheet(
+                                        detail = detail,
+                                        mosqueName = nearestMosqueName.ifBlank { "Belum ditetapkan" },
+                                        timeZoneId = uiState.timeZoneId,
+                                        onDismiss = { notificationDetail = null },
+                                        onOpenJournal = {
+                                            notificationDetail = null
+                                            showNotificationHistory = false
+                                            showMutabaah = true
+                                        }
                                     )
                                 }
 
@@ -294,6 +345,10 @@ class MainActivity : ComponentActivity() {
             requestedTab = it
             requestedTabEvent++
         }
+        prayerNotificationDetailFromIntent(intent)?.let {
+            requestedNotificationDetail = it
+            requestedNotificationDetailEvent++
+        }
     }
 
     override fun onResume() {
@@ -311,6 +366,7 @@ class MainActivity : ComponentActivity() {
 
     private fun tabForIntent(intent: Intent?): AppTab? = when (intent?.getStringExtra("open_tab")) {
         "salat" -> AppTab.SALAT
+        "zikir" -> AppTab.ZIKIR_DOA
         else -> null
     }
 

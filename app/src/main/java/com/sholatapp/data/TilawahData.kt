@@ -64,12 +64,17 @@ object TilawahData {
     private const val KEY_TARGET_DAYS = "target_days"
     private const val KEY_PENDING_TARGET_DAYS = "pending_target_days"
     private const val KEY_PENDING_EFFECTIVE_DATE = "pending_target_effective_date"
+    /** Dates completed in the active khatam plan. */
     private const val KEY_READ_DATES = "read_dates"
+    /** Cumulative local reading dates retained across completed plans for streaks. */
+    private const val KEY_HISTORY_READ_DATES = "history_read_dates"
     private const val KEY_PLAN_STARTED_AT = "plan_started_at"
     private const val KEY_DEADLINE_DATE = "deadline_date"
     private const val KEY_LAST_READ_DATE = "last_read_date"
     private const val KEY_LAST_READ_START = "last_read_start"
     private const val KEY_LAST_READ_COUNT = "last_read_count"
+    private const val KEY_COMPLETED_KHATAM_COUNT = "completed_khatam_count"
+    private const val KEY_CURRENT_PLAN_COMPLETION_RECORDED = "current_plan_completion_recorded"
 
     // Cumulative verse counts: index = surah number - 1.
     private val cumulativeVerses = intArrayOf(
@@ -149,16 +154,30 @@ object TilawahData {
         val prefs = getPrefs(context)
         val timeZone = planTimeZone(context)
         val today = todayKey(context)
+        val editor = prefs.edit()
+        var needsWrite = false
+
         if (!prefs.contains(KEY_DEADLINE_DATE)) {
             val targetDays = prefs.getInt(KEY_TARGET_DAYS, DEFAULT_TARGET_DAYS).coerceAtLeast(1)
             val startVerse = normalizeStartVerse(prefs.getInt(KEY_START_VERSE, 1))
-            prefs.edit()
+            editor
                 .putInt(KEY_START_VERSE, startVerse)
                 .putInt(KEY_TARGET_DAYS, targetDays)
                 .putString(KEY_PLAN_STARTED_AT, today)
                 .putString(KEY_DEADLINE_DATE, deadlineFor(today, targetDays, timeZone))
-                .apply()
+            needsWrite = true
         }
+
+        // Earlier versions kept a single set for both the current plan and a
+        // user's long-term streak. Seed the durable history once so upgrading
+        // never erases a genuine reading streak when a new plan begins.
+        if (!prefs.contains(KEY_HISTORY_READ_DATES)) {
+            val legacyDates = prefs.getStringSet(KEY_READ_DATES, emptySet())?.toSet() ?: emptySet()
+            editor.putStringSet(KEY_HISTORY_READ_DATES, legacyDates)
+            needsWrite = true
+        }
+        if (needsWrite) editor.apply()
+
         applyPendingTargetIfDue(prefs, today, timeZone)
         return prefs
     }
@@ -281,29 +300,95 @@ object TilawahData {
     fun markTodayAsRead(context: Context) {
         val prefs = ensurePlan(context)
         val today = todayKey(context)
-        val readDates = prefs.getStringSet(KEY_READ_DATES, emptySet())?.toMutableSet() ?: mutableSetOf()
-        if (today in readDates) return
+        val planReadDates = prefs.getStringSet(KEY_READ_DATES, emptySet())?.toMutableSet() ?: mutableSetOf()
+        if (today in planReadDates) return
 
         val progress = getProgress(context)
         if (progress.versesPerDay <= 0) return
 
-        readDates += today
-        prefs.edit()
-            .putStringSet(KEY_READ_DATES, readDates)
+        val historyReadDates = prefs.getStringSet(KEY_HISTORY_READ_DATES, emptySet())
+            ?.toMutableSet()
+            ?: mutableSetOf()
+        planReadDates += today
+        historyReadDates += today
+        val nextStartVerse = (progress.startVerse + progress.versesPerDay)
+            .coerceAtMost(TOTAL_QURAN_VERSES + 1)
+        val reachedKhatam = nextStartVerse > TOTAL_QURAN_VERSES
+        val completionAlreadyRecorded = prefs.getBoolean(KEY_CURRENT_PLAN_COMPLETION_RECORDED, false)
+        val editor = prefs.edit()
+            .putStringSet(KEY_READ_DATES, planReadDates)
+            .putStringSet(KEY_HISTORY_READ_DATES, historyReadDates)
             .putString(KEY_LAST_READ_DATE, today)
             .putInt(KEY_LAST_READ_START, progress.startVerse)
             .putInt(KEY_LAST_READ_COUNT, progress.versesPerDay)
-            .putInt(
-                KEY_START_VERSE,
-                (progress.startVerse + progress.versesPerDay).coerceAtMost(TOTAL_QURAN_VERSES + 1)
-            )
-            .apply()
+            .putInt(KEY_START_VERSE, nextStartVerse)
+        if (reachedKhatam && !completionAlreadyRecorded) {
+            editor
+                .putInt(
+                    KEY_COMPLETED_KHATAM_COUNT,
+                    completedKhatamCount(
+                        prefs.getInt(KEY_COMPLETED_KHATAM_COUNT, 0),
+                        progress.startVerse
+                    ) + 1
+                )
+                .putBoolean(KEY_CURRENT_PLAN_COMPLETION_RECORDED, true)
+        }
+        editor.apply()
     }
 
-    /** Returns whether the scheduled Mushaf portion was completed on [dateKey]. */
+    /**
+     * Starts a fresh plan only after the current Qur'an has been completed.
+     * The total-khatam counter and cumulative streak dates stay intact, while
+     * plan-local portions and completion guards are reset for the new cycle.
+     */
+    fun startNextKhatamPlan(context: Context, targetDays: Int): Boolean {
+        val prefs = ensurePlan(context)
+        val currentStart = normalizeStartVerse(prefs.getInt(KEY_START_VERSE, 1))
+        if (currentStart <= TOTAL_QURAN_VERSES) return false
+
+        val safeTargetDays = targetDays.coerceIn(1, 3650)
+        val timeZone = planTimeZone(context)
+        val today = todayKey(context)
+        val carriedTotal = completedKhatamCount(
+            prefs.getInt(KEY_COMPLETED_KHATAM_COUNT, 0),
+            currentStart
+        )
+        prefs.edit()
+            .putInt(KEY_START_VERSE, 1)
+            .putInt(KEY_TARGET_DAYS, safeTargetDays)
+            .putString(KEY_PLAN_STARTED_AT, today)
+            .putString(KEY_DEADLINE_DATE, deadlineFor(today, safeTargetDays, timeZone))
+            .putStringSet(KEY_READ_DATES, emptySet())
+            .putInt(KEY_COMPLETED_KHATAM_COUNT, carriedTotal)
+            .putBoolean(KEY_CURRENT_PLAN_COMPLETION_RECORDED, false)
+            .remove(KEY_PENDING_TARGET_DAYS)
+            .remove(KEY_PENDING_EFFECTIVE_DATE)
+            .remove(KEY_LAST_READ_DATE)
+            .remove(KEY_LAST_READ_START)
+            .remove(KEY_LAST_READ_COUNT)
+            .apply()
+        return true
+    }
+
+    /** Total completed Khatam recorded on this device, with a safe legacy fallback. */
+    fun totalCompletedKhatam(context: Context): Int {
+        val prefs = ensurePlan(context)
+        return completedKhatamCount(
+            prefs.getInt(KEY_COMPLETED_KHATAM_COUNT, 0),
+            prefs.getInt(KEY_START_VERSE, 1)
+        )
+    }
+
+    /** Pure migration guard shared by profile totals and a new-plan rollover. */
+    internal fun completedKhatamCount(recordedCount: Int, startVerse: Int): Int {
+        val recorded = recordedCount.coerceAtLeast(0)
+        return if (recorded == 0 && startVerse > TOTAL_QURAN_VERSES) 1 else recorded
+    }
+
+    /** Returns whether any Tilawah portion was completed on [dateKey]. */
     fun wasReadOn(context: Context, dateKey: String): Boolean {
         val prefs = ensurePlan(context)
-        return prefs.getStringSet(KEY_READ_DATES, emptySet())?.contains(dateKey) == true
+        return prefs.getStringSet(KEY_HISTORY_READ_DATES, emptySet())?.contains(dateKey) == true
     }
 
     fun getProgress(context: Context): TilawahProgressInfo {
@@ -317,7 +402,7 @@ object TilawahData {
         val daysRemaining = daysInclusive(today, deadline, timeZone)
         val versesRemaining = (TOTAL_QURAN_VERSES - startVerse + 1).coerceAtLeast(0)
         val dailyQuota = calculateDailyQuota(versesRemaining, daysRemaining)
-        val readDates = prefs.getStringSet(KEY_READ_DATES, emptySet()) ?: emptySet()
+        val planReadDates = prefs.getStringSet(KEY_READ_DATES, emptySet()) ?: emptySet()
         val versesRead = TOTAL_QURAN_VERSES - versesRemaining
         val pendingDays = prefs.getInt(KEY_PENDING_TARGET_DAYS, 0).takeIf { it > 0 }
         val pendingEffectiveDate = prefs.getString(KEY_PENDING_EFFECTIVE_DATE, null)
@@ -326,9 +411,9 @@ object TilawahData {
             startVerse = startVerse,
             versesPerDay = dailyQuota,
             targetDays = targetDays,
-            totalReadDays = readDates.size,
+            totalReadDays = planReadDates.size,
             currentStreak = getStreak(context),
-            todayRead = today in readDates,
+            todayRead = today in planReadDates,
             completionPercent = (versesRead.toFloat() / TOTAL_QURAN_VERSES * 100f).coerceIn(0f, 100f),
             versesRead = versesRead,
             versesRemaining = versesRemaining,
@@ -339,10 +424,10 @@ object TilawahData {
         )
     }
 
-    /** Consecutive reading days ending today, or yesterday when today is pending. */
+    /** Consecutive reading days across all local plans, ending today when possible. */
     fun getStreak(context: Context): Int {
         val prefs = ensurePlan(context)
-        val readDates = prefs.getStringSet(KEY_READ_DATES, emptySet()) ?: emptySet()
+        val readDates = prefs.getStringSet(KEY_HISTORY_READ_DATES, emptySet()) ?: emptySet()
         if (readDates.isEmpty()) return 0
 
         val timeZone = planTimeZone(context)

@@ -2,6 +2,8 @@ package com.sholatapp.ui.screens
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
+import com.sholatapp.calculation.PrayerCalculationMethod
+import com.sholatapp.data.LocalStorageSummary
 import com.sholatapp.ui.theme.SholatAppTheme
 import com.sholatapp.viewmodel.UiState
 
@@ -55,10 +57,18 @@ fun SettingsScreenPreviewCalmPremium() {
                 completionPercent = 42f,
                 versesRead = 2_619,
                 versesRemaining = 3_617,
+                isPlanComplete = false,
                 deadlineLabel = "06 Oktober 2027",
                 calendarDaysRemaining = 365,
                 pendingTargetDays = 180,
                 pendingEffectiveLabel = "07 Oktober 2026"
+            ),
+            calculationMethod = PrayerCalculationMethod.KEMENAG_RI,
+            nearestMosqueName = "Masjid Al-Akbar Surabaya",
+            storageSummary = LocalStorageSummary(
+                preferenceBytes = 26_112L,
+                notificationCount = 8,
+                dzikirWidgetCount = 3
             ),
             targetDays = 180,
             canSaveKhatam = true,
@@ -69,8 +79,14 @@ fun SettingsScreenPreviewCalmPremium() {
             onRefreshLocation = {},
             onRequestDndPermission = {},
             onTimeZoneChange = {},
+            onCalculationMethodChange = {},
+            onSaveNearestMosque = {},
+            onClearNotificationHistory = {},
+            onClearDzikirWidgetSelection = {},
+            onProfileClick = {},
             onTargetDaysChange = {},
             onSaveKhatam = {},
+            onStartNextKhatam = {},
             onResetDzikir = {},
             onChangeAzan = {}
         )

@@ -3,17 +3,17 @@ package com.sholatapp.viewmodel
 import android.app.Application
 import android.content.SharedPreferences
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.sholatapp.data.MutabaahData
 import com.sholatapp.data.WorshipActivityStore
-import com.sholatapp.location.PrayerLocationStore
 import com.sholatapp.model.MutabaahItem
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Locale
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class MutabaahUiState(
     val allItems: List<MutabaahItem> = emptyList(),
@@ -74,22 +74,12 @@ class MutabaahViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun loadStreak() {
-        val allItems = MutabaahData.getAllItems()
-        val knownIds = allItems.mapTo(mutableSetOf()) { it.id }
-        val totalRequired = allItems.size
-        val timeZone = PrayerLocationStore.loadLocation(context)?.timeZone
-        val calendar = Calendar.getInstance(timeZone ?: java.util.TimeZone.getDefault())
-        val formatter = SimpleDateFormat("yyyyMMdd", Locale.US).apply {
-            if (timeZone != null) this.timeZone = timeZone
+        viewModelScope.launch {
+            val streak = withContext(Dispatchers.IO) {
+                WorshipActivityStore.completeDayStreak(context, maxDays = 30)
+            }
+            _uiState.update { it.copy(streak = streak) }
         }
-        var streak = 0
-        for (index in 0 until 30) {
-            val dateKey = formatter.format(calendar.time)
-            val completed = WorshipActivityStore.completedIds(context, dateKey).count { it in knownIds }
-            if (completed >= totalRequired) streak++ else break
-            calendar.add(Calendar.DAY_OF_YEAR, -1)
-        }
-        _uiState.update { it.copy(streak = streak) }
     }
 
     override fun onCleared() {

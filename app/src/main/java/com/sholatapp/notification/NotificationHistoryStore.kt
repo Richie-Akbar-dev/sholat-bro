@@ -14,7 +14,10 @@ data class NotificationHistoryItem(
     val timestampMillis: Long,
     val title: String,
     val message: String,
-    val type: String
+    val type: String,
+    /** Optional structured values keep detail sheets exact without parsing copy. */
+    val prayerName: String? = null,
+    val prayerTime: String? = null
 )
 
 object NotificationHistoryStore {
@@ -22,11 +25,14 @@ object NotificationHistoryStore {
     private const val KEY_ITEMS = "items"
     private const val MAX_ITEMS = 100
 
+    @Synchronized
     fun record(
         context: Context,
         title: String,
         message: String,
         type: String,
+        prayerName: String? = null,
+        prayerTime: String? = null,
         timestampMillis: Long = System.currentTimeMillis()
     ) {
         val next = load(context).toMutableList()
@@ -39,7 +45,9 @@ object NotificationHistoryStore {
                 timestampMillis = timestampMillis,
                 title = title,
                 message = message,
-                type = type
+                type = type,
+                prayerName = prayerName,
+                prayerTime = prayerTime
             )
         )
         if (next.size > MAX_ITEMS) next.subList(MAX_ITEMS, next.size).clear()
@@ -61,7 +69,11 @@ object NotificationHistoryStore {
                             timestampMillis = entry.optLong("timestamp"),
                             title = entry.optString("title"),
                             message = entry.optString("message"),
-                            type = entry.optString("type")
+                            type = entry.optString("type"),
+                            prayerName = entry.optString("prayer_name")
+                                .takeIf { it.isNotBlank() && it != "null" },
+                            prayerTime = entry.optString("prayer_time")
+                                .takeIf { it.isNotBlank() && it != "null" }
                         )
                     )
                 }
@@ -69,6 +81,7 @@ object NotificationHistoryStore {
         }.getOrDefault(emptyList())
     }
 
+    @Synchronized
     fun clear(context: Context) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
@@ -93,6 +106,8 @@ object NotificationHistoryStore {
                     .put("title", item.title)
                     .put("message", item.message)
                     .put("type", item.type)
+                    .put("prayer_name", item.prayerName)
+                    .put("prayer_time", item.prayerTime)
             )
         }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

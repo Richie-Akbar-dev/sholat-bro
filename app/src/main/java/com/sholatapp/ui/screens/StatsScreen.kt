@@ -26,7 +26,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -43,6 +47,8 @@ import androidx.compose.ui.unit.sp
 import com.sholatapp.data.MutabaahData
 import com.sholatapp.data.WorshipActivityStore
 import com.sholatapp.location.PrayerLocationStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -59,7 +65,22 @@ internal data class WorshipStatsUiState(
 @Composable
 fun StatsScreen() {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val state = remember(context) { loadWorshipStatsUiState(context) }
+    var state by remember {
+        mutableStateOf(
+            WorshipStatsUiState(
+                heatmapData = emptyList(),
+                totalRequired = MutabaahData.getAllItems().size,
+                activeDays = 0,
+                completeDays = 0
+            )
+        )
+    }
+
+    // Ninety local dates can require several preference reads. Keep that scan
+    // off the composition thread while retaining a meaningful empty state.
+    LaunchedEffect(context) {
+        state = withContext(Dispatchers.IO) { loadWorshipStatsUiState(context) }
+    }
     StatsScreenContent(state = state)
 }
 

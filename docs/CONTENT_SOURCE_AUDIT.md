@@ -71,6 +71,25 @@ Metadata ini dapat disimpan di source, tetapi tidak wajib ditampilkan penuh kepa
 
 ---
 
+## 4.1 Rujukan Hadis pada Detail Notifikasi Salat
+
+Detail notifikasi di `PrayerNotificationDetailSheet.kt` memakai dua teks hadis
+ringkas yang referensinya ditampilkan bersama teks. Keduanya dibatasi sesuai
+konteksnya; hadis tentang Subuh dan Ashar **tidak** dipakai sebagai keutamaan
+khusus untuk seluruh waktu salat.
+
+| Konteks tampilan | Referensi yang ditampilkan | Catatan audit |
+|---|---|---|
+| Notifikasi Subuh atau Ashar | HR. Bukhari no. 574 dan Muslim no. 635 — “dua waktu dingin” | Rujukan berasal dari dua kitab Sahih; teks Indonesia harus tetap menyebut Subuh dan Ashar. |
+| Notifikasi Dzuhur, Maghrib, atau Isya | HR. Bukhari no. 645 — keutamaan salat berjamaah | Keutamaan berjamaah bersifat umum, sehingga tidak diklaim sebagai keutamaan waktu salat tertentu. |
+
+Status implementasi: referensi kitab dan nomor ditampilkan langsung kepada
+pengguna beserta penanda “Shahih”. Bila teks Arab, terjemahan, atau nomor hadis
+diubah, audit ini harus diperbarui terlebih dahulu dan jangan mengganti konteks
+hadis dengan klaim keutamaan baru.
+
+---
+
 ## 5. Aturan Khusus Mahfudzot
 
 - Mahfudzot yang telah disiapkan pemilik aplikasi tetap menjadi koleksi motivasi utama.

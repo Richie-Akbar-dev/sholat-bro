@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MenuBook
@@ -56,10 +57,12 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,16 +79,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sholatapp.R
 import com.sholatapp.azan.AzanPlayer
+import com.sholatapp.calculation.PrayerCalculationMethod
+import com.sholatapp.data.LocalPrayerPlaceStore
+import com.sholatapp.data.LocalStorageStore
+import com.sholatapp.data.LocalStorageSummary
 import com.sholatapp.data.TilawahData
+import com.sholatapp.data.TilawahProgressInfo
+import com.sholatapp.data.formatLocalStorageBytes
 import com.sholatapp.dnd.DndHelper
 import com.sholatapp.location.PrayerTimeZoneResolver
 import com.sholatapp.ui.theme.MubinColors
 import com.sholatapp.viewmodel.UiState
+import com.sholatapp.widget.DzikirWidgetReceiver
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private object SettingsMubinColors {
     val Canvas = MubinColors.WarmOffWhite
@@ -130,6 +143,8 @@ internal data class KhatamSettingsUiState(
     val completionPercent: Float?,
     val versesRead: Int?,
     val versesRemaining: Int?,
+    /** A completed plan can be intentionally restarted without erasing totals. */
+    val isPlanComplete: Boolean,
     val deadlineLabel: String?,
     val calendarDaysRemaining: Int?,
     val pendingTargetDays: Int?,
@@ -152,22 +167,48 @@ fun SettingsScreen(
     userName: String = "",
     context: Context? = null,
     onResetDzikir: (() -> Unit)? = null,
-    onChangeAzan: (() -> Unit)? = null
+    onChangeAzan: (() -> Unit)? = null,
+    onCalculationMethodChange: (PrayerCalculationMethod) -> Unit = {},
+    onProfileClick: () -> Unit = {}
 ) {
     var khatamRefreshKey by remember { mutableIntStateOf(0) }
+    var storageRefreshKey by remember { mutableIntStateOf(0) }
+    var storageSummary by remember(context) { mutableStateOf<LocalStorageSummary?>(null) }
+    var nearestMosqueName by remember(context) { mutableStateOf("") }
+    val storageScope = rememberCoroutineScope()
     val permissionState = settingsPermissionState(context)
+
+    // File-size inspection and JSON history parsing can grow over time, so
+    // storage management is deliberately loaded from Dispatchers.IO.
+    LaunchedEffect(context, storageRefreshKey) {
+        val localContext = context ?: return@LaunchedEffect
+        val snapshot = withContext(Dispatchers.IO) {
+            LocalStorageStore.loadSummary(localContext) to LocalPrayerPlaceStore.mosqueName(localContext)
+        }
+        storageSummary = snapshot.first
+        nearestMosqueName = snapshot.second
+    }
     val azanPlayer = remember(context) { context?.let { AzanPlayer(it) } }
     val selectedAzan = azanPlayer?.getSelectedAzanOption()
     val azanSummary = selectedAzan?.let {
         SettingsAzanSummary(name = it.name, description = it.description)
     }
 
-    val khatamProgress = remember(context, khatamRefreshKey) {
-        context?.let(TilawahData::getProgress)
+    var khatamProgress by remember(context) { mutableStateOf<TilawahProgressInfo?>(null) }
+    var storedTargetDays by remember(context) { mutableIntStateOf(TilawahData.DEFAULT_TARGET_DAYS) }
+    // Tilawah progress can inspect a long local read-date set and streak, so
+    // load it off the UI thread just like storage and profile summaries.
+    LaunchedEffect(context, khatamRefreshKey) {
+        val localContext = context ?: return@LaunchedEffect
+        val snapshot = withContext(Dispatchers.IO) {
+            val progress = TilawahData.getProgress(localContext)
+            val savedDays = localContext.getSharedPreferences("tilawah_prefs", Context.MODE_PRIVATE)
+                .getInt("target_days", TilawahData.DEFAULT_TARGET_DAYS)
+            progress to savedDays
+        }
+        khatamProgress = snapshot.first
+        storedTargetDays = snapshot.second
     }
-    val storedTargetDays = context?.getSharedPreferences("tilawah_prefs", Context.MODE_PRIVATE)
-        ?.getInt("target_days", TilawahData.DEFAULT_TARGET_DAYS)
-        ?: TilawahData.DEFAULT_TARGET_DAYS
     val activeTargetDays = khatamProgress?.targetDays ?: storedTargetDays
     val displayedTargetDays = khatamProgress?.pendingTargetDays ?: activeTargetDays
     var targetDays by remember(displayedTargetDays) { mutableIntStateOf(displayedTargetDays) }
@@ -177,6 +218,7 @@ fun SettingsScreen(
         completionPercent = khatamProgress?.completionPercent,
         versesRead = khatamProgress?.versesRead,
         versesRemaining = khatamProgress?.versesRemaining,
+        isPlanComplete = khatamProgress?.versesRemaining == 0,
         deadlineLabel = khatamProgress?.let { TilawahData.formatDate(it.deadlineDate) },
         calendarDaysRemaining = khatamProgress?.calendarDaysRemaining,
         pendingTargetDays = khatamProgress?.pendingTargetDays,
@@ -189,6 +231,9 @@ fun SettingsScreen(
         permissionState = permissionState,
         azanSummary = azanSummary,
         khatamState = khatamState,
+        calculationMethod = uiState.calculationMethod,
+        nearestMosqueName = nearestMosqueName,
+        storageSummary = storageSummary,
         targetDays = targetDays,
         canSaveKhatam = context != null,
         canChangeAzan = onChangeAzan != null,
@@ -198,11 +243,59 @@ fun SettingsScreen(
         onRefreshLocation = onRefreshLocation,
         onRequestDndPermission = { context?.let(DndHelper::requestDndPermission) },
         onTimeZoneChange = onTimeZoneChange,
+        onCalculationMethodChange = onCalculationMethodChange,
+        onSaveNearestMosque = { name ->
+            context?.let { localContext ->
+                storageScope.launch {
+                    withContext(Dispatchers.IO) {
+                        LocalPrayerPlaceStore.saveMosqueName(localContext, name)
+                    }
+                    nearestMosqueName = name.trim()
+                    storageRefreshKey++
+                }
+            }
+        },
+        onClearNotificationHistory = {
+            context?.let { localContext ->
+                storageScope.launch {
+                    withContext(Dispatchers.IO) {
+                        LocalStorageStore.clearNotificationHistory(localContext)
+                    }
+                    storageRefreshKey++
+                }
+            }
+        },
+        onClearDzikirWidgetSelection = {
+            context?.let { localContext ->
+                storageScope.launch {
+                    withContext(Dispatchers.IO) {
+                        LocalStorageStore.clearDzikirWidgetSelection(localContext)
+                        DzikirWidgetReceiver.updateAllWidgets(localContext)
+                    }
+                    storageRefreshKey++
+                }
+            }
+        },
+        onProfileClick = onProfileClick,
         onTargetDaysChange = { targetDays = it },
         onSaveKhatam = {
-            context?.let {
-                TilawahData.setTargetDays(it, targetDays)
-                khatamRefreshKey++
+            context?.let { localContext ->
+                storageScope.launch {
+                    withContext(Dispatchers.IO) {
+                        TilawahData.setTargetDays(localContext, targetDays)
+                    }
+                    khatamRefreshKey++
+                }
+            }
+        },
+        onStartNextKhatam = {
+            context?.let { localContext ->
+                storageScope.launch {
+                    withContext(Dispatchers.IO) {
+                        TilawahData.startNextKhatamPlan(localContext, targetDays)
+                    }
+                    khatamRefreshKey++
+                }
             }
         },
         onResetDzikir = onResetDzikir,
@@ -222,6 +315,9 @@ internal fun SettingsScreenContent(
     permissionState: SettingsPermissionState,
     azanSummary: SettingsAzanSummary?,
     khatamState: KhatamSettingsUiState,
+    calculationMethod: PrayerCalculationMethod,
+    nearestMosqueName: String,
+    storageSummary: LocalStorageSummary?,
     targetDays: Int,
     canSaveKhatam: Boolean,
     canChangeAzan: Boolean,
@@ -231,8 +327,14 @@ internal fun SettingsScreenContent(
     onRefreshLocation: () -> Unit,
     onRequestDndPermission: () -> Unit,
     onTimeZoneChange: (String?) -> Unit,
+    onCalculationMethodChange: (PrayerCalculationMethod) -> Unit,
+    onSaveNearestMosque: (String) -> Unit,
+    onClearNotificationHistory: () -> Unit,
+    onClearDzikirWidgetSelection: () -> Unit,
+    onProfileClick: () -> Unit,
     onTargetDaysChange: (Int) -> Unit,
     onSaveKhatam: () -> Unit,
+    onStartNextKhatam: () -> Unit,
     onResetDzikir: (() -> Unit)?,
     onChangeAzan: () -> Unit
 ) {
@@ -246,7 +348,8 @@ internal fun SettingsScreenContent(
     ) {
         SettingsHeroAndIdentity(
             uiState = uiState,
-            userName = userName
+            userName = userName,
+            onProfileClick = onProfileClick
         )
 
         Column(
@@ -286,7 +389,15 @@ internal fun SettingsScreenContent(
                     detectedTimeZoneId = uiState.detectedTimeZoneId,
                     onTimeZoneChange = onTimeZoneChange
                 )
-                CalculationMethodCard()
+                CalculationMethodCard(
+                    method = calculationMethod,
+                    onMethodChange = onCalculationMethodChange
+                )
+                NearestMosqueCard(
+                    currentName = nearestMosqueName,
+                    locationHint = uiState.locationAddress,
+                    onSave = onSaveNearestMosque
+                )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -296,7 +407,8 @@ internal fun SettingsScreenContent(
                     targetDays = targetDays,
                     canSave = canSaveKhatam,
                     onTargetDaysChange = onTargetDaysChange,
-                    onSave = onSaveKhatam
+                    onSave = onSaveKhatam,
+                    onStartNextPlan = onStartNextKhatam
                 )
             }
 
@@ -306,11 +418,16 @@ internal fun SettingsScreenContent(
                     enabled = onResetDzikir != null,
                     onClick = { showDzikirResetConfirmation = true }
                 )
+                LocalStorageCard(
+                    summary = storageSummary,
+                    onClearNotificationHistory = onClearNotificationHistory,
+                    onClearDzikirWidgetSelection = onClearDzikirWidgetSelection
+                )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 SettingsSectionHeader(title = "Tentang Aplikasi")
-                AboutMubinCard()
+                AboutMubinCard(method = calculationMethod)
                 SettingsFooter()
             }
         }
@@ -363,7 +480,8 @@ internal fun SettingsScreenContent(
 @Composable
 private fun SettingsHeroAndIdentity(
     uiState: UiState,
-    userName: String
+    userName: String,
+    onProfileClick: () -> Unit
 ) {
     Box(
         modifier = Modifier
@@ -408,6 +526,7 @@ private fun SettingsHeroAndIdentity(
         SettingsIdentityCard(
             uiState = uiState,
             userName = userName,
+            onClick = onProfileClick,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 16.dp)
@@ -419,13 +538,17 @@ private fun SettingsHeroAndIdentity(
 private fun SettingsIdentityCard(
     uiState: UiState,
     userName: String,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val title = userName.trim().ifBlank { "Pengguna" }
     val subtitle = settingsIdentitySubtitle(uiState)
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
         color = SettingsMubinColors.Card,
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, SettingsMubinColors.CardBorder),
@@ -460,7 +583,7 @@ private fun SettingsIdentityCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = subtitle,
+                    text = "Profil Lokal · $subtitle",
                     style = MaterialTheme.typography.labelSmall,
                     color = SettingsMubinColors.TextSecondary,
                     maxLines = 1,
@@ -474,10 +597,10 @@ private fun SettingsIdentityCard(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Default.Security,
-                        contentDescription = null,
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = "Buka Profil Lokal",
                         tint = SettingsMubinColors.GoldDark,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -882,60 +1005,100 @@ private fun TimeZoneSettingCard(
 }
 
 @Composable
-private fun CalculationMethodCard() {
-    SettingsCard {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SettingsIconTile(
-                    icon = Icons.Default.Tune,
-                    modifier = Modifier.size(28.dp),
-                    iconSize = 16.dp
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
-                    Text(
-                        text = "Metode Perhitungan",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = SettingsMubinColors.Hero,
-                        fontWeight = FontWeight.Bold
+private fun CalculationMethodCard(
+    method: PrayerCalculationMethod,
+    onMethodChange: (PrayerCalculationMethod) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .clickable { expanded = true },
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = SettingsMubinColors.Card),
+            border = BorderStroke(1.dp, SettingsMubinColors.CardBorder),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SettingsIconTile(
+                        icon = Icons.Default.Tune,
+                        modifier = Modifier.size(28.dp),
+                        iconSize = 16.dp
                     )
-                    Text(
-                        text = "KEMENAG RI + ihtiyat 2 menit",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SettingsMubinColors.TextSecondary
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Metode Perhitungan",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SettingsMubinColors.Hero,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = method.displayName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SettingsMubinColors.TextSecondary
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = "Pilih metode perhitungan salat",
+                        tint = SettingsMubinColors.TextTertiary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(11.dp))
+                Text(
+                    text = method.summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SettingsMubinColors.TextSecondary
+                )
+                Spacer(modifier = Modifier.height(9.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CalculationMetric(
+                        label = "FAJR",
+                        value = "Sudut ${-method.fajrAltitude}°",
+                        modifier = Modifier.weight(1f)
+                    )
+                    CalculationMetric(
+                        label = "ISYA",
+                        value = "Sudut ${-method.ishaAltitude}°",
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(11.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                CalculationMetric(
-                    label = "OTORITAS",
-                    value = "KEMENAG RI",
-                    modifier = Modifier.weight(1f)
-                )
-                CalculationMetric(
-                    label = "FAJR",
-                    value = "Sudut Fajr 20°",
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                CalculationMetric(
-                    label = "ISYA",
-                    value = "Sudut Isya 18°",
-                    modifier = Modifier.weight(1f)
-                )
-                CalculationMetric(
-                    label = "MAZHAB ASAR",
-                    value = "Syafi'i · 1× bayangan",
-                    modifier = Modifier.weight(1f)
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            PrayerCalculationMethod.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(option.displayName, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = option.summary,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SettingsMubinColors.TextSecondary
+                            )
+                        }
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = if (option == method) Icons.Default.Check else Icons.Default.Tune,
+                            contentDescription = null
+                        )
+                    },
+                    onClick = {
+                        onMethodChange(option)
+                        expanded = false
+                    }
                 )
             }
         }
@@ -976,30 +1139,120 @@ private fun CalculationMetric(
 }
 
 @Composable
+private fun NearestMosqueCard(
+    currentName: String,
+    locationHint: String,
+    onSave: (String) -> Unit
+) {
+    var draftName by remember(currentName) { mutableStateOf(currentName) }
+    val fallbackLabel = locationHint
+        .takeIf { it.isNotBlank() && it != "Mendeteksi lokasi..." }
+        ?.let { "Jika dikosongkan, detail notifikasi akan menampilkan sekitar $it." }
+        ?: "Isi nama masjid agar detail notifikasi tidak perlu mengira lokasi."
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = SettingsMubinColors.Card),
+        border = BorderStroke(1.dp, SettingsMubinColors.CardBorder),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingsIconTile(
+                    icon = Icons.Default.LocationOn,
+                    modifier = Modifier.size(32.dp),
+                    iconSize = 17.dp
+                )
+                Spacer(modifier = Modifier.width(9.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Masjid Terdekat (Lokal)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SettingsMubinColors.Hero,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Dipakai pada detail notifikasi salat",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SettingsMubinColors.TextSecondary
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(
+                value = draftName,
+                onValueChange = { draftName = it.take(96) },
+                label = { Text("Nama masjid terdekat") },
+                placeholder = { Text("Contoh: Masjid Al-Ikhlas") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = SettingsMubinColors.Hero,
+                    unfocusedBorderColor = SettingsMubinColors.TileBorder,
+                    cursorColor = SettingsMubinColors.GoldDark
+                )
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = fallbackLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = SettingsMubinColors.TextSecondary
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .clip(RoundedCornerShape(11.dp))
+                    .clickable { onSave(draftName) },
+                color = SettingsMubinColors.Hero,
+                shape = RoundedCornerShape(11.dp)
+            ) {
+                Text(
+                    text = if (draftName.trim().isBlank()) "Gunakan area lokasi" else "Simpan nama masjid",
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun KhatamTargetCard(
     state: KhatamSettingsUiState,
     targetDays: Int,
     canSave: Boolean,
     onTargetDaysChange: (Int) -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    onStartNextPlan: () -> Unit
 ) {
     val completion = state.completionPercent?.coerceIn(0f, 100f)
     var customTargetText by remember(targetDays) { mutableStateOf(targetDays.toString()) }
     val customTargetDays = customTargetText.toIntOrNull()
     val isCustomTargetValid = customTargetDays?.let { it in 1..3650 } == true
-    val estimatedVersesPerDay = TilawahData.calculateDailyQuota(
-        state.versesRemaining ?: TilawahData.TOTAL_QURAN_VERSES,
-        targetDays
-    )
+    val remainingForNextPlan = if (state.isPlanComplete) {
+        TilawahData.TOTAL_QURAN_VERSES
+    } else {
+        state.versesRemaining ?: TilawahData.TOTAL_QURAN_VERSES
+    }
+    val estimatedVersesPerDay = TilawahData.calculateDailyQuota(remainingForNextPlan, targetDays)
     val activeVersesPerDay = state.activeDailyQuota ?: TilawahData.calculateDailyQuota(
         state.versesRemaining ?: TilawahData.TOTAL_QURAN_VERSES,
         state.calendarDaysRemaining ?: state.activeTargetDays
     )
     val hasSameScheduledTarget = state.pendingTargetDays == targetDays
     val shouldCancelScheduledTarget = state.pendingTargetDays != null && targetDays == state.activeTargetDays
-    val canSaveSelection = canSave && isCustomTargetValid && !hasSameScheduledTarget &&
-        (targetDays != state.activeTargetDays || state.pendingTargetDays != null)
+    val canSaveSelection = if (state.isPlanComplete) {
+        canSave && isCustomTargetValid
+    } else {
+        canSave && isCustomTargetValid && !hasSameScheduledTarget &&
+            (targetDays != state.activeTargetDays || state.pendingTargetDays != null)
+    }
     val saveLabel = when {
+        state.isPlanComplete -> "Mulai rencana baru"
         hasSameScheduledTarget -> "Target sudah terjadwal"
         shouldCancelScheduledTarget -> "Batalkan perubahan terjadwal"
         targetDays == state.activeTargetDays -> "Target aktif saat ini"
@@ -1066,6 +1319,16 @@ private fun KhatamTargetCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = SettingsMubinColors.TextSecondary
                 )
+                if (state.isPlanComplete) {
+                    Spacer(modifier = Modifier.height(5.dp))
+                    Text(
+                        text = "Alhamdulillah, khatam ini sudah tercatat. Pilih durasi lalu mulai rencana baru tanpa menghapus total maupun streak lokal.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SettingsMubinColors.GoldDark,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 17.sp
+                    )
+                }
             }
 
             if (state.deadlineLabel != null) {
@@ -1137,7 +1400,11 @@ private fun KhatamTargetCard(
             )
             Spacer(modifier = Modifier.height(7.dp))
             Text(
-                text = "Pilihan baru berlaku pada hari lokal berikutnya; deadline aktif hari ini tidak berubah.",
+                text = if (state.isPlanComplete) {
+                    "Durasi ini akan dipakai untuk rencana khatam baru yang dimulai sekarang. Total khatam dan streak lokal tetap tersimpan."
+                } else {
+                    "Pilihan baru berlaku pada hari lokal berikutnya; deadline aktif hari ini tidak berubah."
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = SettingsMubinColors.TextSecondary
             )
@@ -1146,7 +1413,10 @@ private fun KhatamTargetCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable(enabled = canSaveSelection, onClick = onSave),
+                    .clickable(
+                        enabled = canSaveSelection,
+                        onClick = if (state.isPlanComplete) onStartNextPlan else onSave
+                    ),
                 color = if (canSaveSelection) SettingsMubinColors.Hero else SettingsMubinColors.TextTertiary,
                 shape = RoundedCornerShape(12.dp)
             ) {
@@ -1265,7 +1535,161 @@ private fun DzikirResetCard(
 }
 
 @Composable
-private fun AboutMubinCard() {
+private fun LocalStorageCard(
+    summary: LocalStorageSummary?,
+    onClearNotificationHistory: () -> Unit,
+    onClearDzikirWidgetSelection: () -> Unit
+) {
+    var confirmNotifications by remember { mutableStateOf(false) }
+    var confirmWidgetSelection by remember { mutableStateOf(false) }
+    val notificationCount = summary?.notificationCount ?: 0
+    val widgetCount = summary?.dzikirWidgetCount ?: 0
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = SettingsMubinColors.Card),
+        border = BorderStroke(1.dp, SettingsMubinColors.CardBorder),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingsIconTile(icon = Icons.Default.Security)
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Manajemen Penyimpanan Lokal",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = SettingsMubinColors.Hero,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = summary?.let {
+                            "${formatLocalStorageBytes(it.preferenceBytes)} preferensi · ${it.notificationCount} riwayat"
+                        } ?: "Menghitung data perangkat…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SettingsMubinColors.TextSecondary
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(11.dp))
+            Text(
+                text = "Pilihan dan riwayat tetap di perangkat. Hanya dua data non-ibadah di bawah yang dapat dibersihkan secara terpisah.",
+                style = MaterialTheme.typography.labelSmall,
+                color = SettingsMubinColors.TextSecondary,
+                lineHeight = 17.sp
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StorageActionButton(
+                    modifier = Modifier.weight(1f),
+                    icon = Icons.Default.DeleteOutline,
+                    label = if (notificationCount == 0) "Riwayat kosong" else "Hapus riwayat",
+                    enabled = notificationCount > 0,
+                    onClick = { confirmNotifications = true }
+                )
+                StorageActionButton(
+                    modifier = Modifier.weight(1f),
+                    icon = Icons.Default.MenuBook,
+                    label = if (widgetCount == 0) "Widget kosong" else "Kosongkan Widget",
+                    enabled = widgetCount > 0,
+                    onClick = { confirmWidgetSelection = true }
+                )
+            }
+        }
+    }
+
+    if (confirmNotifications) {
+        AlertDialog(
+            onDismissRequest = { confirmNotifications = false },
+            title = { Text("Hapus riwayat notifikasi?") },
+            text = {
+                Text("Catatan notifikasi lokal akan dihapus. Pengaturan alarm dan catatan ibadah tidak berubah.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onClearNotificationHistory()
+                        confirmNotifications = false
+                    }
+                ) { Text("Hapus", color = SettingsMubinColors.Red) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmNotifications = false }) {
+                    Text("Batal", color = SettingsMubinColors.Hero)
+                }
+            }
+        )
+    }
+    if (confirmWidgetSelection) {
+        AlertDialog(
+            onDismissRequest = { confirmWidgetSelection = false },
+            title = { Text("Kosongkan pilihan Widget?") },
+            text = {
+                Text("Daftar Zikir pada Widget akan dikosongkan. Progress Dzikir harian tidak dihapus.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onClearDzikirWidgetSelection()
+                        confirmWidgetSelection = false
+                    }
+                ) { Text("Kosongkan", color = SettingsMubinColors.Red) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmWidgetSelection = false }) {
+                    Text("Batal", color = SettingsMubinColors.Hero)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun StorageActionButton(
+    modifier: Modifier,
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, onClick = onClick),
+        color = if (enabled) SettingsMubinColors.SurfaceSoft else SettingsMubinColors.CardDivider,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, SettingsMubinColors.CardBorder)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (enabled) SettingsMubinColors.Hero else SettingsMubinColors.TextTertiary,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (enabled) SettingsMubinColors.Hero else SettingsMubinColors.TextTertiary,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun AboutMubinCard(method: PrayerCalculationMethod) {
     SettingsCard {
         SettingsNavigationRow(
             icon = Icons.Default.Info,
@@ -1287,10 +1711,10 @@ private fun AboutMubinCard() {
         SettingsNavigationRow(
             icon = Icons.Default.MenuBook,
             title = "Sumber Waktu",
-            subtitle = "KEMENAG RI · perhitungan astronomis lokal",
+            subtitle = "${method.displayName} · perhitungan astronomis lokal",
             accent = SettingsMubinColors.TileText,
             showChevron = false,
-            trailingText = "KEMENAG RI"
+            trailingText = method.displayName
         )
         SettingsDivider()
         SettingsNavigationRow(
@@ -1425,9 +1849,9 @@ internal fun settingsAvatarInitial(name: String): String =
 
 internal fun settingsIdentitySubtitle(uiState: UiState): String = when {
     uiState.isLocationAvailable && uiState.locationAddress.isNotBlank() ->
-        "${uiState.locationAddress} · KEMENAG RI"
-    uiState.isLoading -> "Lokasi sedang diperbarui · KEMENAG RI"
-    else -> "Lokasi belum tersedia · KEMENAG RI"
+        "${uiState.locationAddress} · ${uiState.calculationMethod.displayName}"
+    uiState.isLoading -> "Lokasi sedang diperbarui · ${uiState.calculationMethod.displayName}"
+    else -> "Lokasi belum tersedia · ${uiState.calculationMethod.displayName}"
 }
 
 internal fun formatCoordinates(latitude: Double, longitude: Double): String? =

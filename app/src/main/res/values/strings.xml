@@ -24,4 +24,5 @@
     <string name="widget_analog_clock_description">Jam analog dan penanda dua waktu salat berikutnya</string>
     <string name="widget_countdown_ring_description">Cincin sisa waktu salat</string>
     <string name="widget_prayer_eyebrow">Salat berikutnya</string>
+    <string name="dzikir_widget_description">Widget daftar Zikir pilihan yang tersimpan lokal</string>
 </resources>

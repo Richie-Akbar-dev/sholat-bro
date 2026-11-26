@@ -21,6 +21,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.sholatapp.R
+import com.sholatapp.calculation.PrayerCalculationPreferences
 import com.sholatapp.calculation.PrayerCalculator
 import com.sholatapp.data.MahfudzotData
 import com.sholatapp.data.PrayerChecklistStore
@@ -120,7 +121,7 @@ class PrayerWidgetReceiver : AppWidgetProvider() {
             val calendar = Calendar.getInstance(location.timeZone).apply {
                 timeInMillis = nowMillis
             }
-            return calculateSchedule(location, calendar)
+            return calculateSchedule(context, location, calendar)
         }
 
         /** Calculates a schedule for a supplied calendar in the saved prayer timezone. */
@@ -129,10 +130,11 @@ class PrayerWidgetReceiver : AppWidgetProvider() {
             calendar: Calendar
         ): PrayerSchedule? {
             val location = PrayerLocationStore.loadLocation(context) ?: return null
-            return calculateSchedule(location, calendar)
+            return calculateSchedule(context, location, calendar)
         }
 
         private fun calculateSchedule(
+            context: Context,
             location: PrayerLocation,
             calendar: Calendar
         ): PrayerSchedule? = runCatching {
@@ -141,7 +143,8 @@ class PrayerWidgetReceiver : AppWidgetProvider() {
                 latitude = location.latitude,
                 longitude = location.longitude,
                 locationName = location.address,
-                timeZone = location.timeZone
+                timeZone = location.timeZone,
+                method = PrayerCalculationPreferences.get(context)
             )
         }.getOrNull()
 
@@ -179,7 +182,7 @@ class PrayerWidgetReceiver : AppWidgetProvider() {
                 }
 
                 dayCalendar.add(Calendar.DAY_OF_YEAR, 1)
-                daySchedule = calculateSchedule(location, dayCalendar.clone() as Calendar)
+                daySchedule = calculateSchedule(context, location, dayCalendar.clone() as Calendar)
             }
             return result
         }

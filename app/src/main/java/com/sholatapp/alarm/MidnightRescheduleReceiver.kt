@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.sholatapp.calculation.PrayerCalculationPreferences
 import com.sholatapp.calculation.PrayerCalculator
 import com.sholatapp.location.PrayerLocationStore
 import com.sholatapp.widget.PrayerWidgetReceiver
@@ -22,7 +23,7 @@ class MidnightRescheduleReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        // Keep both home-screen Widgets current even when notifications are off.
+        // Keep prayer Widgets current even when notifications are off.
         // PrayerWidgetReceiver delegates to the separate countdown provider.
         PrayerWidgetReceiver.updateAllWidgets(context)
 
@@ -57,7 +58,8 @@ class MidnightRescheduleReceiver : BroadcastReceiver() {
                 latitude = latitude,
                 longitude = longitude,
                 locationName = locationName,
-                timeZone = timeZone
+                timeZone = timeZone,
+                method = PrayerCalculationPreferences.get(context)
             )
         }.onSuccess { schedule ->
             // This also schedules the following local midnight.

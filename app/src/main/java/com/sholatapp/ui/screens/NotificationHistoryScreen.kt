@@ -3,6 +3,7 @@ package com.sholatapp.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,9 +34,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +58,9 @@ import com.sholatapp.R
 import com.sholatapp.notification.NotificationHistoryItem
 import com.sholatapp.notification.NotificationHistoryStore
 import com.sholatapp.ui.theme.MubinColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private object NotificationMubinColors {
     val Canvas = MubinColors.WarmOffWhite
@@ -73,10 +80,20 @@ private object NotificationMubinColors {
 
 /** Shows prayer and preparation notifications recorded on this device. */
 @Composable
-fun NotificationHistoryScreen(onBack: () -> Unit) {
+fun NotificationHistoryScreen(
+    onBack: () -> Unit,
+    onOpenPrayerDetail: (PrayerNotificationDetail) -> Unit = {}
+) {
     val context = LocalContext.current
     var refreshKey by remember { mutableIntStateOf(0) }
-    val items = remember(refreshKey) { NotificationHistoryStore.load(context) }
+    var items by remember { mutableStateOf<List<NotificationHistoryItem>>(emptyList()) }
+    val storageScope = rememberCoroutineScope()
+
+    // JSON history parsing is intentionally outside composition; the archive can
+    // contain up to one hundred local rows and should never stall the UI.
+    LaunchedEffect(context, refreshKey) {
+        items = withContext(Dispatchers.IO) { NotificationHistoryStore.load(context) }
+    }
 
     NotificationHistoryContent(
         items = items,
@@ -85,9 +102,12 @@ fun NotificationHistoryScreen(onBack: () -> Unit) {
         },
         onBack = onBack,
         onClear = {
-            NotificationHistoryStore.clear(context)
-            refreshKey++
-        }
+            storageScope.launch {
+                withContext(Dispatchers.IO) { NotificationHistoryStore.clear(context) }
+                refreshKey++
+            }
+        },
+        onOpenPrayerDetail = onOpenPrayerDetail
     )
 }
 
@@ -100,7 +120,8 @@ internal fun NotificationHistoryContent(
     items: List<NotificationHistoryItem>,
     timestampLabel: (NotificationHistoryItem) -> String,
     onBack: () -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    onOpenPrayerDetail: (PrayerNotificationDetail) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -148,7 +169,8 @@ internal fun NotificationHistoryContent(
                 items(items, key = { it.id }) { item ->
                     NotificationHistoryItemCard(
                         item = item,
-                        timestampLabel = timestampLabel(item)
+                        timestampLabel = timestampLabel(item),
+                        onClick = { onOpenPrayerDetail(prayerNotificationDetailFromHistory(item)) }
                     )
                 }
             }
@@ -321,7 +343,8 @@ private fun NotificationHistoryEmpty(modifier: Modifier = Modifier) {
 @Composable
 private fun NotificationHistoryItemCard(
     item: NotificationHistoryItem,
-    timestampLabel: String
+    timestampLabel: String,
+    onClick: () -> Unit
 ) {
     val isPrayer = item.type == "prayer"
     val icon = if (isPrayer) Icons.Default.AccessTime else Icons.Default.NotificationsActive
@@ -329,7 +352,9 @@ private fun NotificationHistoryItemCard(
     val iconContainer = if (isPrayer) NotificationMubinColors.Tile else NotificationMubinColors.GoldSoft
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = NotificationMubinColors.Card),
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(1.dp, NotificationMubinColors.CardBorder),
@@ -392,6 +417,13 @@ private fun NotificationHistoryItemCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = NotificationMubinColors.TextTertiary,
                     modifier = Modifier.padding(top = 10.dp)
+                )
+                Text(
+                    text = "Ketuk untuk detail & jurnal",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NotificationMubinColors.Hero,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 4.dp)
                 )
             }
         }

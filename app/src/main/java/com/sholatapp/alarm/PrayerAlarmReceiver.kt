@@ -28,20 +28,39 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         val notificationHelper = NotificationHelper(context)
         notificationHelper.createNotificationChannel()
 
+        // Archiving up to one hundred JSON rows is deliberately off the
+        // receiver main thread. Keep this broadcast alive just long enough for
+        // the local archive to finish, so a process reclaim cannot drop the
+        // detail/journal path immediately after a real notification fires.
+        val archivePendingResult = goAsync()
+        val onHistoryArchived = archivePendingResult::finish
+
         if (isPrep) {
-            notificationHelper.showPrepNotification(
-                prayerName = prayerName,
-                prayerTime = prayerTime,
-                notificationId = notificationId
-            )
+            try {
+                notificationHelper.showPrepNotification(
+                    prayerName = prayerName,
+                    prayerTime = prayerTime,
+                    notificationId = notificationId,
+                    onHistoryArchived = onHistoryArchived
+                )
+            } catch (error: Throwable) {
+                archivePendingResult.finish()
+                throw error
+            }
             return
         }
 
-        notificationHelper.showPrayerNotification(
-            prayerName = prayerName,
-            prayerTime = prayerTime,
-            notificationId = notificationId
-        )
+        try {
+            notificationHelper.showPrayerNotification(
+                prayerName = prayerName,
+                prayerTime = prayerTime,
+                notificationId = notificationId,
+                onHistoryArchived = onHistoryArchived
+            )
+        } catch (error: Throwable) {
+            archivePendingResult.finish()
+            throw error
+        }
         // Make the newly due prayer actionable immediately rather than waiting
         // for the Widget's 15-minute periodic refresh.
         PrayerWidgetReceiver.updateAllWidgets(context)

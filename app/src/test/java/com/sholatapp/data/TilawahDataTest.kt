@@ -43,4 +43,23 @@ class TilawahDataTest {
         assertEquals(1, portion[1].ayahStart)
         assertEquals(2, portion[1].ayahEnd)
     }
+
+    @Test
+    fun `completed plan has one safe legacy count and never double counts recorded history`() {
+        assertEquals(
+            1,
+            TilawahData.completedKhatamCount(
+                recordedCount = 0,
+                startVerse = TilawahData.TOTAL_QURAN_VERSES + 1
+            )
+        )
+        assertEquals(
+            3,
+            TilawahData.completedKhatamCount(
+                recordedCount = 3,
+                startVerse = TilawahData.TOTAL_QURAN_VERSES + 1
+            )
+        )
+        assertEquals(0, TilawahData.completedKhatamCount(recordedCount = 0, startVerse = 1))
+    }
 }

@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.sholatapp.alarm.AlarmScheduler
 import com.sholatapp.alarm.PrayerAlarmReceiver
 import com.sholatapp.azan.AzanPlayer
+import com.sholatapp.calculation.PrayerCalculationMethod
+import com.sholatapp.calculation.PrayerCalculationPreferences
 import com.sholatapp.calculation.PrayerCalculator
 import com.sholatapp.data.PrayerChecklistStore
 import com.sholatapp.data.PrayerCompletionPolicy
@@ -17,12 +19,14 @@ import com.sholatapp.location.PrayerLocationStore
 import com.sholatapp.model.PrayerSchedule
 import com.sholatapp.notification.NotificationHelper
 import com.sholatapp.widget.PrayerWidgetReceiver
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -45,6 +49,7 @@ data class UiState(
     val checkedPrayers: Set<String> = emptySet(),
     val currentTimeStr: String = "",
     val isDndEnabled: Boolean = false,
+    val calculationMethod: PrayerCalculationMethod = PrayerCalculationMethod.KEMENAG_RI,
     val timeZoneId: String = TimeZone.getDefault().id,
     val detectedTimeZoneId: String = TimeZone.getDefault().id,
     val isTimeZoneOverridden: Boolean = false,
@@ -69,11 +74,13 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
         val alarmEnabled = prefs.getBoolean("alarm_enabled", true)
         val prepAlarmEnabled = prefs.getBoolean("prep_alarm_enabled", true)
         val dndEnabled = prefs.getBoolean("dnd_enabled", false)
+        val calculationMethod = PrayerCalculationPreferences.get(application)
         _uiState.update {
             it.copy(
                 isAlarmEnabled = alarmEnabled,
                 isPrepAlarmEnabled = prepAlarmEnabled,
-                isDndEnabled = dndEnabled
+                isDndEnabled = dndEnabled,
+                calculationMethod = calculationMethod
             )
         }
 
@@ -196,64 +203,100 @@ class PrayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /** Calculates schedules from one shared location source. */
+    /**
+     * Persists a locally selected convention and rebuilds schedules, alarms,
+     * and Widgets from the exact same source of truth.
+     */
+    fun setCalculationMethod(method: PrayerCalculationMethod) {
+        if (_uiState.value.calculationMethod == method) return
+        PrayerCalculationPreferences.set(getApplication(), method)
+        _uiState.update { it.copy(calculationMethod = method) }
+        currentLocation?.let(::calculateAndUpdate)
+            ?: PrayerWidgetReceiver.updateAllWidgets(getApplication())
+    }
+
+    /**
+     * Calculates daily and monthly schedules off the UI thread. The result is
+     * discarded if location or method changed while calculation was running,
+     * preventing stale alarms or Widget data from replacing newer local state.
+     */
     private fun calculateAndUpdate(
         location: PrayerLocation,
         accuracyMeters: Float? = null,
         isLastKnownLocation: Boolean = false
     ) {
-        try {
-            val now = Calendar.getInstance()
-            val schedule = PrayerCalculator.calculatePrayerTimes(
-                calendar = now,
-                latitude = location.latitude,
-                longitude = location.longitude,
-                locationName = location.address,
-                timeZone = location.timeZone
-            )
-            val monthly = PrayerCalculator.calculateMonthlySchedule(
-                latitude = location.latitude,
-                longitude = location.longitude,
-                locationName = location.address,
-                days = 30,
-                timeZone = location.timeZone
-            )
-
-            _uiState.update {
-                it.copy(
-                    prayerSchedule = schedule,
-                    monthlySchedule = monthly,
-                    locationAddress = location.address.ifBlank {
-                        String.format(Locale.US, "%.4f, %.4f", location.latitude, location.longitude)
-                    },
-                    latitude = location.latitude,
-                    longitude = location.longitude,
-                    isLocationAvailable = true,
-                    timeZoneId = location.timeZoneId,
-                    detectedTimeZoneId = location.detectedTimeZoneId,
-                    isTimeZoneOverridden = location.isTimeZoneOverridden,
-                    locationUpdatedAtMillis = location.updatedAtMillis,
-                    locationAccuracyMeters = accuracyMeters,
-                    isLoading = false,
-                    errorMessage = if (isLastKnownLocation) {
-                        "Menggunakan lokasi terakhir yang masih baru. Perbarui GPS bila Anda berpindah wilayah."
-                    } else {
-                        null
-                    }
-                )
+        val method = PrayerCalculationPreferences.get(getApplication())
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val now = Calendar.getInstance()
+                    val schedule = PrayerCalculator.calculatePrayerTimes(
+                        calendar = now,
+                        latitude = location.latitude,
+                        longitude = location.longitude,
+                        locationName = location.address,
+                        timeZone = location.timeZone,
+                        method = method
+                    )
+                    val monthly = PrayerCalculator.calculateMonthlySchedule(
+                        latitude = location.latitude,
+                        longitude = location.longitude,
+                        locationName = location.address,
+                        days = 30,
+                        timeZone = location.timeZone,
+                        method = method
+                    )
+                    schedule to monthly
+                }
             }
 
-            if (_uiState.value.isAlarmEnabled) {
-                alarmScheduler.schedulePrayerAlarms(schedule)
+            // A fresh GPS result, timezone override, or method selection owns
+            // the next schedule; never let an older background calculation win.
+            if (currentLocation != location ||
+                PrayerCalculationPreferences.get(getApplication()) != method
+            ) {
+                return@launch
             }
-            PrayerWidgetReceiver.updateAllWidgets(getApplication())
-        } catch (exception: IllegalArgumentException) {
-            _uiState.update {
-                it.copy(
-                    isLoading = false,
-                    isLocationAvailable = false,
-                    errorMessage = exception.message ?: "Jadwal salat tidak dapat dihitung untuk lokasi ini"
-                )
+
+            result.onSuccess { (schedule, monthly) ->
+                _uiState.update {
+                    it.copy(
+                        prayerSchedule = schedule,
+                        monthlySchedule = monthly,
+                        locationAddress = location.address.ifBlank {
+                            String.format(Locale.US, "%.4f, %.4f", location.latitude, location.longitude)
+                        },
+                        latitude = location.latitude,
+                        longitude = location.longitude,
+                        isLocationAvailable = true,
+                        timeZoneId = location.timeZoneId,
+                        detectedTimeZoneId = location.detectedTimeZoneId,
+                        isTimeZoneOverridden = location.isTimeZoneOverridden,
+                        locationUpdatedAtMillis = location.updatedAtMillis,
+                        locationAccuracyMeters = accuracyMeters,
+                        calculationMethod = method,
+                        isLoading = false,
+                        errorMessage = if (isLastKnownLocation) {
+                            "Menggunakan lokasi terakhir yang masih baru. Perbarui GPS bila Anda berpindah wilayah."
+                        } else {
+                            null
+                        }
+                    )
+                }
+
+                loadCheckedPrayers()
+                if (_uiState.value.isAlarmEnabled) {
+                    alarmScheduler.schedulePrayerAlarms(schedule)
+                }
+                PrayerWidgetReceiver.updateAllWidgets(getApplication())
+            }.onFailure { exception ->
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        isLocationAvailable = false,
+                        errorMessage = exception.message ?: "Jadwal salat tidak dapat dihitung untuk lokasi ini"
+                    )
+                }
             }
         }
     }

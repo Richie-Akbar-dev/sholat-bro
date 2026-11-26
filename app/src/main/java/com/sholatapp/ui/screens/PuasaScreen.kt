@@ -1,7 +1,6 @@
 package com.sholatapp.ui.screens
 
 import android.app.Application
-import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -62,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sholatapp.R
+import com.sholatapp.data.FastingProgressStore
 import com.sholatapp.model.PrayerSchedule
 import com.sholatapp.ui.theme.MubinColors
 import com.sholatapp.viewmodel.PrayerViewModel
@@ -91,9 +91,6 @@ private object PuasaMubinColors {
     val NeutralSoft = Color(0xFFF7F4EE)
     val CalendarMuted = Color(0xFFC2C4C0)
 }
-
-private const val PUASA_PREFS_NAME = "puasa_prefs"
-private const val FASTED_DATES_KEY = "fasted_dates"
 
 internal data class PuasaTiming(
     val phaseLabel: String,
@@ -136,14 +133,9 @@ fun PuasaScreen(
     val timeZone = schedule?.timeZone ?: TimeZone.getTimeZone(uiState.timeZoneId)
     val nowMillis = System.currentTimeMillis()
     val todayKey = fastingDateKey(timeZone, nowMillis)
-    val preferences = remember(viewModel) {
-        viewModel.getApplication<Application>()
-            .getSharedPreferences(PUASA_PREFS_NAME, Context.MODE_PRIVATE)
-    }
-    var allFastedDates by remember {
-        mutableStateOf(
-            preferences.getStringSet(FASTED_DATES_KEY, emptySet())?.toSet() ?: emptySet()
-        )
+    val appContext = remember(viewModel) { viewModel.getApplication<Application>() }
+    var allFastedDates by remember(appContext) {
+        mutableStateOf(FastingProgressStore.loadDates(appContext))
     }
 
     PuasaScreenContent(
@@ -151,15 +143,7 @@ fun PuasaScreen(
         allFastedDates = allFastedDates,
         nowMillis = nowMillis,
         onToggleFastingToday = {
-            val updatedDates = allFastedDates.toMutableSet()
-            if (todayKey in updatedDates) {
-                updatedDates.remove(todayKey)
-            } else {
-                updatedDates.add(todayKey)
-            }
-            val immutableDates = updatedDates.toSet()
-            preferences.edit().putStringSet(FASTED_DATES_KEY, immutableDates).apply()
-            allFastedDates = immutableDates
+            allFastedDates = FastingProgressStore.toggleDate(appContext, todayKey)
         },
         onRefreshLocation = onRefreshLocation,
         onDoaClick = onDoaClick

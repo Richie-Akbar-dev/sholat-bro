@@ -42,6 +42,7 @@ fun DzikirScreenPreviewCalmPremium() {
             totalItemCount = 22,
             totalCompleted = 15,
             completedInCategory = 1,
+            selectedWidgetCount = 3,
             afterPrayerWindow = DzikirPrayerWindow(
                 key = "20261006_dhuhr",
                 prayerName = "Dzuhur",
@@ -56,6 +57,7 @@ fun DzikirScreenPreviewCalmPremium() {
             onResetCount = {},
             onNextItem = {},
             onPulseHaptic = {},
+            onChooseWidget = {},
             onQuranClick = {},
             onDoaClick = {}
         )
@@ -78,6 +80,7 @@ fun DzikirTasbihPreviewCalmPremium() {
             totalItemCount = 22,
             totalCompleted = 15,
             completedInCategory = 1,
+            selectedWidgetCount = 3,
             afterPrayerWindow = DzikirPrayerWindow(
                 key = "20261006_dhuhr",
                 prayerName = "Dzuhur",
@@ -92,6 +95,7 @@ fun DzikirTasbihPreviewCalmPremium() {
             onResetCount = {},
             onNextItem = {},
             onPulseHaptic = {},
+            onChooseWidget = {},
             onQuranClick = {},
             onDoaClick = {}
         )

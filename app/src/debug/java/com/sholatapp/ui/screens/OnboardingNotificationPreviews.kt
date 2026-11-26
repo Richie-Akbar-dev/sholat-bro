@@ -62,7 +62,8 @@ fun NotificationHistoryPreviewCalmPremium() {
                 if (item.id == 1L) "Selasa, 06 Okt 2026 • 14:52" else "Selasa, 06 Okt 2026 • 04:01"
             },
             onBack = {},
-            onClear = {}
+            onClear = {},
+            onOpenPrayerDetail = {}
         )
     }
 }
@@ -80,7 +81,8 @@ fun NotificationHistoryEmptyPreviewCalmPremium() {
             items = emptyList(),
             timestampLabel = { "" },
             onBack = {},
-            onClear = {}
+            onClear = {},
+            onOpenPrayerDetail = {}
         )
     }
 }

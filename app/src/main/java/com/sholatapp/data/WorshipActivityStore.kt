@@ -5,8 +5,10 @@ import com.sholatapp.location.PrayerLocationStore
 import com.sholatapp.model.DzikirCategory
 import com.sholatapp.model.PrayerInfo
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 /**
  * Combines reliable worship events from the dedicated features with the manual
@@ -96,6 +98,24 @@ object WorshipActivityStore {
         if (itemId in current) current.remove(itemId) else current.add(itemId)
         prefs(context).edit().putStringSet("$dateKey$COMPLETED_SUFFIX", current).apply()
         return current
+    }
+
+    /** Consecutive days with every Mutaba'ah item completed, ending today. */
+    fun completeDayStreak(context: Context, maxDays: Int = 365): Int {
+        val knownIds = MutabaahData.getAllItems().mapTo(mutableSetOf()) { it.id }
+        if (knownIds.isEmpty()) return 0
+        val timeZone = PrayerLocationStore.loadLocation(context)?.timeZone ?: TimeZone.getDefault()
+        val formatter = SimpleDateFormat("yyyyMMdd", Locale.US).apply { this.timeZone = timeZone }
+        val calendar = Calendar.getInstance(timeZone)
+        var streak = 0
+        repeat(maxDays.coerceAtLeast(0)) {
+            val dateKey = formatter.format(calendar.time)
+            val completed = completedIds(context, dateKey).count { it in knownIds }
+            if (completed < knownIds.size) return streak
+            streak++
+            calendar.add(Calendar.DAY_OF_YEAR, -1)
+        }
+        return streak
     }
 
     private fun manualCompletedIds(context: Context, dateKey: String): Set<String> =
