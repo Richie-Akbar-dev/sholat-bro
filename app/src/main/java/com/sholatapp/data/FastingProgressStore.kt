@@ -25,12 +25,27 @@ object FastingProgressStore {
     }
 
     fun toggleDate(context: Context, dateKey: String): Set<String> {
-        val updated = loadDates(context).toMutableSet()
-        if (!updated.add(dateKey)) updated.remove(dateKey)
-        val immutable = updated.toSet()
+        val currentlyFasting = dateKey in loadDates(context)
+        return setDate(context, dateKey, isFasting = !currentlyFasting)
+    }
+
+    /**
+     * Applies one explicit local user intention while preserving every other
+     * historical fasting date. UI callers use this from Dispatchers.IO rather
+     * than deriving a write from a possibly still-loading snapshot.
+     */
+    @Synchronized
+    fun setDate(context: Context, dateKey: String, isFasting: Boolean): Set<String> {
+        val immutable = updatedDates(loadDates(context), dateKey, isFasting)
         saveDates(context, immutable)
         return immutable
     }
+
+    /** Pure explicit-intention reducer used by the optimistic Puasa UI and tests. */
+    fun updatedDates(dates: Set<String>, dateKey: String, isFasting: Boolean): Set<String> =
+        dates.toMutableSet().apply {
+            if (isFasting) add(dateKey) else remove(dateKey)
+        }.toSet()
 
     fun totalCompleted(context: Context): Int = loadDates(context).size
 }

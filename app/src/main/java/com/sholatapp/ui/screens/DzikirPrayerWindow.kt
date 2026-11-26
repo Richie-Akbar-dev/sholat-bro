@@ -15,6 +15,23 @@ internal data class DzikirPrayerWindow(
 )
 
 /**
+ * Date key for ordinary daily Dzikir. The schedule timezone wins whenever it
+ * is known, so a user travelling with a differently configured device clock
+ * still rolls their counters at the prayer location's local midnight.
+ */
+internal fun dzikirDateKey(
+    schedule: PrayerSchedule?,
+    nowMillis: Long = System.currentTimeMillis()
+): String {
+    val calendar = schedule?.currentCalendar(nowMillis) ?: Calendar.getInstance().apply {
+        timeInMillis = nowMillis
+    }
+    return SimpleDateFormat("yyyyMMdd", Locale.US).apply {
+        if (schedule != null) timeZone = schedule.timeZone
+    }.format(Date(calendar.timeInMillis))
+}
+
+/**
  * Resolves the active "setelah sholat" window from the same prayer timetable
  * shown in the app. When the next prayer time begins, the key changes, so the
  * counter starts from zero without deleting a user's previous records.

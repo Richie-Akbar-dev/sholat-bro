@@ -14,6 +14,12 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.sholatapp.MainActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Owns prayer-time Azan playback outside a short-lived BroadcastReceiver.
@@ -22,6 +28,11 @@ import com.sholatapp.MainActivity
  */
 class AzanPlaybackService : Service() {
 
+    private val playbackScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val playbackToken = AtomicLong(0L)
+    private val playerLock = Any()
+
+    @Volatile
     private var mediaPlayer: MediaPlayer? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -35,71 +46,111 @@ class AzanPlaybackService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        playbackToken.incrementAndGet()
+        // Service teardown can arrive before a queued IO task starts. Release
+        // defensively here as well so an orphaned player never keeps audio alive.
         releasePlayer()
+        playbackScope.cancel()
         super.onDestroy()
     }
 
     private fun startPlayback() {
         createChannel()
+        // Android requires foreground promotion promptly, but source preference
+        // reads, custom-file checks, raw-resource descriptors, and MediaPlayer
+        // preparation all happen below on Dispatchers.IO.
         startAsForeground()
-        releasePlayer()
+        val token = playbackToken.incrementAndGet()
+        playbackScope.launch {
+            releasePlayer()
+            if (token != playbackToken.get()) return@launch
 
-        val azanPlayer = AzanPlayer(applicationContext)
-        val customFile = azanPlayer.getCustomAzanFile()
-        val resourceId = azanPlayer.getSelectedAzanOption().resourceId
-        if (customFile == null && resourceId <= 0) {
-            stopPlayback()
-            return
-        }
+            val azanPlayer = AzanPlayer(applicationContext)
+            val customFile = azanPlayer.getCustomAzanFile()
+            val resourceId = azanPlayer.getSelectedAzanOption().resourceId
+            if (customFile == null && resourceId <= 0) {
+                stopPlayback()
+                return@launch
+            }
 
-        runCatching {
-            MediaPlayer().apply {
-                setAudioAttributes(
+            val player = MediaPlayer()
+            val prepared = runCatching {
+                player.setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_ALARM)
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build()
                 )
                 if (customFile != null) {
-                    setDataSource(customFile.absolutePath)
+                    player.setDataSource(customFile.absolutePath)
                 } else {
                     val descriptor = requireNotNull(
                         applicationContext.resources.openRawResourceFd(resourceId)
                     ) { "Audio Azan tidak ditemukan" }
                     try {
-                        setDataSource(descriptor.fileDescriptor, descriptor.startOffset, descriptor.length)
+                        player.setDataSource(
+                            descriptor.fileDescriptor,
+                            descriptor.startOffset,
+                            descriptor.length
+                        )
                     } finally {
                         descriptor.close()
                     }
                 }
-                setOnPreparedListener { player -> player.start() }
-                setOnCompletionListener { stopPlayback() }
-                setOnErrorListener { _, _, _ ->
-                    stopPlayback()
+                player.setOnPreparedListener { preparedPlayer ->
+                    if (token == playbackToken.get()) {
+                        preparedPlayer.start()
+                    } else {
+                        runCatching { preparedPlayer.release() }
+                    }
+                }
+                player.setOnCompletionListener {
+                    if (token == playbackToken.get()) stopPlayback()
+                }
+                player.setOnErrorListener { _, _, _ ->
+                    if (token == playbackToken.get()) stopPlayback()
                     true
                 }
-                mediaPlayer = this
-                prepareAsync()
+                val stillCurrent = synchronized(playerLock) {
+                    if (token == playbackToken.get()) {
+                        mediaPlayer = player
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (!stillCurrent) {
+                    runCatching { player.release() }
+                    false
+                } else {
+                    player.prepareAsync()
+                    true
+                }
+            }.getOrDefault(false)
+
+            if (!prepared) {
+                runCatching { player.release() }
+                if (token == playbackToken.get()) stopPlayback()
             }
-        }.onFailure {
-            stopPlayback()
         }
     }
 
     private fun stopPlayback() {
-        releasePlayer()
+        playbackToken.incrementAndGet()
+        playbackScope.launch { releasePlayer() }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     private fun releasePlayer() {
-        val player = mediaPlayer ?: return
+        val player = synchronized(playerLock) {
+            mediaPlayer.also { mediaPlayer = null }
+        } ?: return
         runCatching {
             if (player.isPlaying) player.stop()
             player.reset()
             player.release()
         }
-        mediaPlayer = null
     }
 
     private fun startAsForeground() {

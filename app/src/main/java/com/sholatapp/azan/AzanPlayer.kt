@@ -3,7 +3,14 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import com.sholatapp.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Handles playing bundled and custom azan audio.
@@ -55,6 +62,11 @@ class AzanPlayer(private val context: Context) {
         val DEFAULT_AZAN = ALL_AZAN_OPTIONS[0] // Makkah
     }
 
+    // Preview/file reads and MediaPlayer.prepare() can block. Serialize them
+    // off the UI dispatcher and invalidate older requests on every new action.
+    private val playerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val playerMutex = Mutex()
+    private val playbackToken = AtomicLong(0L)
     private var mediaPlayer: MediaPlayer? = null
 
     /**
@@ -112,62 +124,59 @@ class AzanPlayer(private val context: Context) {
     }
 
     /**
-     * Play the azan audio. Uses selected bundled azan, or custom if set.
+     * Play the Azan audio. Preference/file reads and synchronous prepare() stay
+     * on the local IO lane; a later stop or preview invalidates this request.
      */
     fun playAzan() {
-        try {
-            // Try custom azan first
-            val customFile = getCustomAzanFile()
-            if (customFile != null && customFile.exists()) {
-                playFile(customFile)
-                return
-            }
+        val token = playbackToken.incrementAndGet()
+        playerScope.launch {
+            playerMutex.withLock {
+                releasePlayer()
+                if (token != playbackToken.get()) return@withLock
 
-            // Play selected bundled azan
-            val option = getSelectedAzanOption()
-            if (option.resourceId > 0) {
-                playResource(option.resourceId)
-                return
+                val customFile = getCustomAzanFile()
+                if (customFile != null && customFile.exists()) {
+                    playFile(customFile, token)
+                    return@withLock
+                }
+
+                getSelectedAzanOption().resourceId.takeIf { it > 0 }?.let { resourceId ->
+                    playResource(resourceId, token)
+                }
             }
-        } catch (e: Exception) {
-            e.printStackTrace()
         }
     }
 
     /**
-     * Play a specific azan option (for preview in AzanPickerScreen).
+     * Play a specific bundled option for the picker preview without blocking
+     * Compose input or the frame renderer.
      */
     fun playPreview(azanId: String) {
-        stopAzan()
-        val option = ALL_AZAN_OPTIONS.find { it.id == azanId } ?: return
-        if (option.resourceId > 0) {
-            playResource(option.resourceId)
+        val resourceId = ALL_AZAN_OPTIONS.firstOrNull { it.id == azanId }?.resourceId ?: return
+        val token = playbackToken.incrementAndGet()
+        playerScope.launch {
+            playerMutex.withLock {
+                releasePlayer()
+                if (resourceId > 0 && token == playbackToken.get()) {
+                    playResource(resourceId, token)
+                }
+            }
         }
     }
 
-    /**
-     * Stop playing azan.
-     */
+    /** Stops playback asynchronously so release never occupies the UI thread. */
     fun stopAzan() {
-        try {
-            mediaPlayer?.stop()
-            mediaPlayer?.release()
-            mediaPlayer = null
-        } catch (e: Exception) {
-            e.printStackTrace()
+        playbackToken.incrementAndGet()
+        playerScope.launch {
+            playerMutex.withLock { releasePlayer() }
         }
     }
 
     /**
-     * Check if azan is currently playing.
+     * Retained for callers that only need a best-effort status. The app does
+     * not use it to drive UI state, so no frame-critical path depends on it.
      */
-    fun isPlaying(): Boolean {
-        return try {
-            mediaPlayer?.isPlaying == true
-        } catch (e: Exception) {
-            false
-        }
-    }
+    fun isPlaying(): Boolean = runCatching { mediaPlayer?.isPlaying == true }.getOrDefault(false)
 
     // --- Custom azan support ---
 
@@ -195,47 +204,80 @@ class AzanPlayer(private val context: Context) {
 
     // --- Private helpers ---
 
-    private fun playResource(resourceId: Int) {
-        stopAzan()
-        try {
-            val afd = context.resources.openRawResourceFd(resourceId)
-            mediaPlayer = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build()
-                )
-                setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-                prepare()
-                setOnCompletionListener {
-                    release()
-                    mediaPlayer = null
-                }
-                start()
+    private fun playResource(resourceId: Int, token: Long) {
+        var player: MediaPlayer? = null
+        runCatching {
+            val descriptor = requireNotNull(context.resources.openRawResourceFd(resourceId)) {
+                "Audio Azan tidak ditemukan"
             }
-            afd.close()
-        } catch (e: Exception) {
-            e.printStackTrace()
+            val preparedPlayer = MediaPlayer()
+            player = preparedPlayer
+            try {
+                preparedPlayer.setAudioAttributes(audioAttributes())
+                preparedPlayer.setDataSource(
+                    descriptor.fileDescriptor,
+                    descriptor.startOffset,
+                    descriptor.length
+                )
+                preparedPlayer.prepare()
+            } finally {
+                descriptor.close()
+            }
+            startPreparedPlayer(preparedPlayer, token)
+        }.onFailure {
+            runCatching { player?.release() }
         }
     }
 
-    private fun playFile(file: File) {
-        stopAzan()
-        mediaPlayer = MediaPlayer().apply {
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-            )
-            setDataSource(file.absolutePath)
-            prepare()
-            setOnCompletionListener {
-                release()
-                mediaPlayer = null
+    private fun playFile(file: File, token: Long) {
+        var player: MediaPlayer? = null
+        runCatching {
+            val preparedPlayer = MediaPlayer()
+            player = preparedPlayer
+            preparedPlayer.apply {
+                setAudioAttributes(audioAttributes())
+                setDataSource(file.absolutePath)
+                prepare()
             }
-            start()
+            startPreparedPlayer(preparedPlayer, token)
+        }.onFailure {
+            runCatching { player?.release() }
+        }
+    }
+
+    private fun audioAttributes(): AudioAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_ALARM)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
+
+    /** Called while [playerMutex] is held on Dispatchers.IO. */
+    private fun startPreparedPlayer(player: MediaPlayer, token: Long) {
+        if (token != playbackToken.get()) {
+            runCatching { player.release() }
+            return
+        }
+        mediaPlayer = player
+        player.setOnCompletionListener { completedPlayer ->
+            playerScope.launch {
+                playerMutex.withLock {
+                    if (mediaPlayer === completedPlayer) {
+                        runCatching { completedPlayer.release() }
+                        mediaPlayer = null
+                    }
+                }
+            }
+        }
+        player.start()
+    }
+
+    /** Called while [playerMutex] is held on Dispatchers.IO. */
+    private fun releasePlayer() {
+        val player = mediaPlayer ?: return
+        mediaPlayer = null
+        runCatching {
+            if (player.isPlaying) player.stop()
+            player.reset()
+            player.release()
         }
     }
 }

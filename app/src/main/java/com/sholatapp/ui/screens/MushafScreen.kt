@@ -44,9 +44,11 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
@@ -74,9 +76,12 @@ import com.sholatapp.data.QuranVerse
 import com.sholatapp.model.SurahInfo
 import com.sholatapp.ui.theme.MubinColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.text.NumberFormat
 import java.util.Locale
@@ -118,9 +123,39 @@ fun QuranScreen(
     var selectedSurahNumber by rememberSaveable { mutableStateOf<Int?>(null) }
     var selectedVerseNumber by rememberSaveable { mutableStateOf(1) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var lastReading by remember(context) {
-        mutableStateOf(QuranReadingProgressStore.getLastRead(context))
+    val persistenceScope = rememberCoroutineScope()
+    val readingWriteMutex = remember { Mutex() }
+    var lastReading by remember(context) { mutableStateOf<QuranReadingProgress?>(null) }
+    var readingMutationVersion by remember(context) { mutableIntStateOf(0) }
+    var readingWriteVersion by remember(context) { mutableIntStateOf(0) }
+
+    // Resume position is private local persistence, so load it outside
+    // composition. A newly opened ayah always wins over an older in-flight read.
+    LaunchedEffect(context) {
+        val loadVersion = readingMutationVersion
+        val savedProgress = withContext(Dispatchers.IO) {
+            QuranReadingProgressStore.getLastRead(context)
+        }
+        if (loadVersion == readingMutationVersion) lastReading = savedProgress
     }
+
+    fun persistReadingProgress(surahNumber: Int, verseNumber: Int) {
+        val progress = QuranReadingProgress(surahNumber = surahNumber, verseNumber = verseNumber)
+        readingMutationVersion++
+        readingWriteVersion++
+        val writeVersion = readingWriteVersion
+        lastReading = progress
+        persistenceScope.launch {
+            withContext(Dispatchers.IO) {
+                readingWriteMutex.withLock {
+                    if (readingWriteVersion == writeVersion) {
+                        QuranReadingProgressStore.record(context, surahNumber, verseNumber)
+                    }
+                }
+            }
+        }
+    }
+
     val filteredSurahs = remember(allSurahs, searchQuery) {
         filterQuranSurahs(allSurahs, searchQuery)
     }
@@ -132,7 +167,7 @@ fun QuranScreen(
         val safeVerse = verseNumber.coerceIn(1, surah.ayahCount)
         selectedSurahNumber = surah.number
         selectedVerseNumber = safeVerse
-        lastReading = QuranReadingProgressStore.record(context, surah.number, safeVerse)
+        persistReadingProgress(surah.number, safeVerse)
     }
 
     BackHandler(enabled = selectedSurah != null) {
@@ -160,8 +195,7 @@ fun QuranScreen(
             resumeVerseNumber = selectedVerseNumber,
             onBack = { selectedSurahNumber = null },
             onReadingPositionChanged = { verseNumber ->
-                lastReading = QuranReadingProgressStore.record(
-                    context = context,
+                persistReadingProgress(
                     surahNumber = selectedSurah.number,
                     verseNumber = verseNumber
                 )

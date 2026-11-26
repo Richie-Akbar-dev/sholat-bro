@@ -40,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,7 +56,10 @@ import androidx.compose.ui.unit.sp
 import com.sholatapp.R
 import com.sholatapp.azan.AzanPlayer
 import com.sholatapp.ui.theme.MubinColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private object AzanPickerMubinColors {
     val Canvas = MubinColors.WarmOffWhite
@@ -97,8 +101,17 @@ fun AzanPickerScreen(
             )
         }
     }
-    var selectedId by remember { mutableStateOf(azanPlayer.getSelectedAzanId()) }
+    val persistenceScope = rememberCoroutineScope()
+    var selectedId by remember { mutableStateOf(AzanPlayer.DEFAULT_AZAN.id) }
+    var hasUserSelectedId by remember { mutableStateOf(false) }
     var previewId by remember { mutableStateOf<String?>(null) }
+
+    // The current option lives in local preferences, so defer its read until
+    // after this composable has rendered its lightweight default shell.
+    LaunchedEffect(azanPlayer) {
+        val savedId = withContext(Dispatchers.IO) { azanPlayer.getSelectedAzanId() }
+        if (!hasUserSelectedId) selectedId = savedId
+    }
 
     // A preview must never outlive the picker, including when the system back
     // handler closes the Settings overlay.
@@ -121,6 +134,7 @@ fun AzanPickerScreen(
         previewId = previewId,
         onSelect = { id ->
             azanPlayer.stopAzan()
+            hasUserSelectedId = true
             selectedId = id
             previewId = null
         },
@@ -136,13 +150,22 @@ fun AzanPickerScreen(
         },
         onConfirm = {
             azanPlayer.stopAzan()
-            azanPlayer.setSelectedAzan(selectedId)
-            onComplete()
+            val selectedAtConfirmation = selectedId
+            persistenceScope.launch {
+                withContext(Dispatchers.IO) {
+                    azanPlayer.setSelectedAzan(selectedAtConfirmation)
+                }
+                onComplete()
+            }
         },
         onSkip = {
             azanPlayer.stopAzan()
-            azanPlayer.markAzanPickerCompleted()
-            onComplete()
+            persistenceScope.launch {
+                withContext(Dispatchers.IO) {
+                    azanPlayer.markAzanPickerCompleted()
+                }
+                onComplete()
+            }
         }
     )
 }

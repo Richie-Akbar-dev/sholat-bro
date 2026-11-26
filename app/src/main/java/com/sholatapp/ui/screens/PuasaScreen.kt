@@ -40,11 +40,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +68,11 @@ import com.sholatapp.model.PrayerSchedule
 import com.sholatapp.ui.theme.MubinColors
 import com.sholatapp.viewmodel.PrayerViewModel
 import com.sholatapp.viewmodel.UiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -134,8 +141,29 @@ fun PuasaScreen(
     val nowMillis = System.currentTimeMillis()
     val todayKey = fastingDateKey(timeZone, nowMillis)
     val appContext = remember(viewModel) { viewModel.getApplication<Application>() }
-    var allFastedDates by remember(appContext) {
-        mutableStateOf(FastingProgressStore.loadDates(appContext))
+    val persistenceScope = rememberCoroutineScope()
+    val fastingWriteMutex = remember { Mutex() }
+    var allFastedDates by remember(appContext) { mutableStateOf<Set<String>>(emptySet()) }
+    // A locally tapped value overrides an initial background snapshot, so a
+    // quick first interaction never loses a historical fasting record.
+    var pendingDateOverrides by remember(appContext) {
+        mutableStateOf<Map<String, Boolean>>(emptyMap())
+    }
+    // Each date owns a monotonically increasing intention. Older queued
+    // writes are skipped when a user quickly toggles the same day twice.
+    var fastingMutationVersions by remember(appContext) {
+        mutableStateOf<Map<String, Long>>(emptyMap())
+    }
+
+    LaunchedEffect(appContext) {
+        val persistedDates = withContext(Dispatchers.IO) {
+            FastingProgressStore.loadDates(appContext)
+        }
+        allFastedDates = persistedDates.toMutableSet().apply {
+            pendingDateOverrides.forEach { (dateKey, isFasting) ->
+                if (isFasting) add(dateKey) else remove(dateKey)
+            }
+        }
     }
 
     PuasaScreenContent(
@@ -143,7 +171,26 @@ fun PuasaScreen(
         allFastedDates = allFastedDates,
         nowMillis = nowMillis,
         onToggleFastingToday = {
-            allFastedDates = FastingProgressStore.toggleDate(appContext, todayKey)
+            val willFastToday = todayKey !in allFastedDates
+            // The tracker changes immediately; persistence serializes an
+            // explicit add/remove intent off the UI thread.
+            allFastedDates = FastingProgressStore.updatedDates(
+                allFastedDates,
+                todayKey,
+                willFastToday
+            )
+            pendingDateOverrides = pendingDateOverrides + (todayKey to willFastToday)
+            val mutationVersion = (fastingMutationVersions[todayKey] ?: 0L) + 1L
+            fastingMutationVersions = fastingMutationVersions + (todayKey to mutationVersion)
+            persistenceScope.launch {
+                withContext(Dispatchers.IO) {
+                    fastingWriteMutex.withLock {
+                        if (fastingMutationVersions[todayKey] == mutationVersion) {
+                            FastingProgressStore.setDate(appContext, todayKey, willFastToday)
+                        }
+                    }
+                }
+            }
         },
         onRefreshLocation = onRefreshLocation,
         onDoaClick = onDoaClick

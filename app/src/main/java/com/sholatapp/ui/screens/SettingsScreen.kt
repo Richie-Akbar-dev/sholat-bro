@@ -166,6 +166,8 @@ fun SettingsScreen(
     onTimeZoneChange: (String?) -> Unit,
     userName: String = "",
     context: Context? = null,
+    /** Increments after the local picker confirms a new bundled Azan. */
+    azanSelectionRevision: Int = 0,
     onResetDzikir: (() -> Unit)? = null,
     onChangeAzan: (() -> Unit)? = null,
     onCalculationMethodChange: (PrayerCalculationMethod) -> Unit = {},
@@ -188,10 +190,17 @@ fun SettingsScreen(
         storageSummary = snapshot.first
         nearestMosqueName = snapshot.second
     }
-    val azanPlayer = remember(context) { context?.let { AzanPlayer(it) } }
-    val selectedAzan = azanPlayer?.getSelectedAzanOption()
-    val azanSummary = selectedAzan?.let {
-        SettingsAzanSummary(name = it.name, description = it.description)
+    var azanSummary by remember(context) { mutableStateOf<SettingsAzanSummary?>(null) }
+    // The bundled audio metadata is static, but the selected ID is persisted.
+    // Read it independently on IO whenever the picker confirms a new choice.
+    LaunchedEffect(context, azanSelectionRevision) {
+        azanSummary = context?.let { localContext ->
+            withContext(Dispatchers.IO) {
+                AzanPlayer(localContext).getSelectedAzanOption().let { option ->
+                    SettingsAzanSummary(name = option.name, description = option.description)
+                }
+            }
+        }
     }
 
     var khatamProgress by remember(context) { mutableStateOf<TilawahProgressInfo?>(null) }

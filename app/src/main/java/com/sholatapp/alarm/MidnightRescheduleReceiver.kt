@@ -91,12 +91,13 @@ class MidnightRescheduleReceiver : BroadcastReceiver() {
                 }
 
                 runCatching {
+                    val locationTimeZone = TimeZone.getTimeZone(location.timeZoneId)
                     PrayerCalculator.calculatePrayerTimes(
-                        calendar = Calendar.getInstance(),
+                        calendar = Calendar.getInstance(locationTimeZone),
                         latitude = location.latitude,
                         longitude = location.longitude,
                         locationName = location.locationName,
-                        timeZone = TimeZone.getTimeZone(location.timeZoneId),
+                        timeZone = locationTimeZone,
                         method = PrayerCalculationPreferences.get(appContext)
                     )
                 }.onSuccess { schedule ->
@@ -122,8 +123,10 @@ class MidnightRescheduleReceiver : BroadcastReceiver() {
     }
 
     /**
-     * Schedules the next 00:01 in [timeZoneId]. Coordinates are optional so
-     * the Widget empty state can still be refreshed before initial setup.
+     * Schedules the next exact local 00:00 in [timeZoneId]. Coordinates are
+     * optional so the Widget empty state can still be refreshed before initial
+     * setup. Date-keyed counters reset by key at this same boundary; no
+     * historical records are deleted during the rollover.
      */
     fun scheduleMidnightReschedule(
         context: Context,
@@ -136,7 +139,7 @@ class MidnightRescheduleReceiver : BroadcastReceiver() {
         val calendar = Calendar.getInstance(timeZone).apply {
             add(Calendar.DAY_OF_MONTH, 1)
             set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 1)
+            set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }

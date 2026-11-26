@@ -163,8 +163,10 @@ internal fun PrayerNotificationDetailSheet(
 
     LaunchedEffect(timeZoneId) {
         while (true) {
-            nowMillis = System.currentTimeMillis()
-            delay(1_000)
+            val currentMillis = System.currentTimeMillis()
+            nowMillis = currentMillis
+            val nextSecondMillis = (currentMillis / 1_000L + 1L) * 1_000L
+            delay((nextSecondMillis - currentMillis).coerceAtLeast(1L))
         }
     }
 
@@ -308,7 +310,7 @@ private fun PrayerNotificationSheetHero(
             )
             Spacer(modifier = Modifier.width(5.dp))
             Text(
-                text = "Masjid terdekat · $mosqueName",
+                text = "Masjid/area lokal · $mosqueName",
                 style = MaterialTheme.typography.bodySmall,
                 color = PrayerNotificationMubinColors.TextSecondary,
                 maxLines = 2,

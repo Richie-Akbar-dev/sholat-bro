@@ -55,6 +55,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -75,6 +76,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sholatapp.data.DzikirData
+import com.sholatapp.data.DzikirProgressStore
 import com.sholatapp.data.DzikirWidgetSelectionStore
 import com.sholatapp.model.DzikirCategory
 import com.sholatapp.model.DzikirItem
@@ -85,6 +87,8 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private object DzikirMubinColors {
@@ -120,16 +124,19 @@ fun DzikirScreen(
     onDoaClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val preferences = remember(context) {
-        context.getSharedPreferences("dzikir_prefs", Context.MODE_PRIVATE)
-    }
     val allDzikir = remember { DzikirData.getAllDzikir() }
     var selectedCategory by remember { mutableStateOf(DzikirCategory.PAGI) }
     var focusedItemId by rememberSaveable { mutableStateOf<String?>(null) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showWidgetPicker by rememberSaveable { mutableStateOf(false) }
     var selectedWidgetIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val widgetSelectionScope = rememberCoroutineScope()
+    val storageScope = rememberCoroutineScope()
+    val progressWriteMutex = remember { Mutex() }
+    val progressMap = remember { mutableStateMapOf<String, Int>() }
+    var progressMutationVersion by remember { mutableIntStateOf(0) }
+    // Older queued writes for a single counter are invalidated by a newer tap,
+    // while the mutex still preserves a simple serialized preference path.
+    var progressWriteVersions by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
 
     // Selection data can include all 22 locally bundled entries. Read it away
     // from the UI thread, then keep the visual count statefully in sync.
@@ -139,32 +146,40 @@ fun DzikirScreen(
         }
     }
 
-    // Keep the active post-prayer slot aligned with the schedule without a
-    // network request, alarm, or screen relaunch.
-    LaunchedEffect(Unit) {
+    // Advance precisely just after each minute boundary. Prayer times are
+    // minute-aligned, so the daily key and the Setelah Sholat slot switch at
+    // local 00:00 / prayer time rather than up to thirty seconds later.
+    LaunchedEffect(prayerSchedule?.timeZoneId) {
         while (true) {
-            delay(30_000)
-            nowMillis = System.currentTimeMillis()
+            val currentMillis = System.currentTimeMillis()
+            nowMillis = currentMillis
+            val nextMinuteMillis = (currentMillis / 60_000L + 1L) * 60_000L
+            delay((nextMinuteMillis - currentMillis + 25L).coerceAtLeast(25L))
         }
     }
 
     val todayKey = remember(nowMillis, prayerSchedule?.timeZoneId) {
         dzikirDateKey(prayerSchedule, nowMillis)
     }
-    val afterPrayerWindow = remember(prayerSchedule, nowMillis / 30_000L) {
+    val afterPrayerWindow = remember(prayerSchedule, nowMillis / 60_000L) {
         resolveDzikirPrayerWindow(prayerSchedule, nowMillis)
     }
 
-    fun storageKey(item: DzikirItem): String = when (item.category) {
-        DzikirCategory.SETELAH_SHOLAT -> "after_prayer_${afterPrayerWindow.key}_${item.id}"
-        else -> "${todayKey}_${item.id}"
-    }
-
-    val progressMap = remember(todayKey, afterPrayerWindow.key) {
-        mutableStateMapOf<String, Int>().apply {
-            allDzikir.forEach { item ->
-                this[item.id] = preferences.getInt(storageKey(item), 0)
-            }
+    // Reading every stored counter is local I/O. Keep it out of composition,
+    // and do not let a late read overwrite a tap made while it was in flight.
+    LaunchedEffect(todayKey, afterPrayerWindow.key) {
+        progressMap.clear()
+        val loadVersion = progressMutationVersion
+        val persistedCounts = withContext(Dispatchers.IO) {
+            DzikirProgressStore.loadCounts(
+                context = context,
+                items = allDzikir,
+                dailyDateKey = todayKey,
+                afterPrayerWindowKey = afterPrayerWindow.key
+            )
+        }
+        if (loadVersion == progressMutationVersion) {
+            progressMap.putAll(persistedCounts)
         }
     }
 
@@ -178,8 +193,27 @@ fun DzikirScreen(
     val focusedItem = allDzikir.firstOrNull { it.id == focusedItemId }
 
     fun updateCount(item: DzikirItem, count: Int) {
-        progressMap[item.id] = count.coerceAtLeast(0)
-        preferences.edit().putInt(storageKey(item), count.coerceAtLeast(0)).apply()
+        val safeCount = count.coerceAtLeast(0)
+        val key = DzikirProgressStore.storageKey(
+            item = item,
+            dailyDateKey = todayKey,
+            afterPrayerWindowKey = afterPrayerWindow.key
+        )
+        progressMutationVersion++
+        val writeVersion = (progressWriteVersions[key] ?: 0) + 1
+        progressWriteVersions = progressWriteVersions + (key to writeVersion)
+        // Local UI responds on this frame; persistence follows serially on IO.
+        // A later +1 for this same counter invalidates any queued stale value.
+        progressMap[item.id] = safeCount
+        storageScope.launch {
+            withContext(Dispatchers.IO) {
+                progressWriteMutex.withLock {
+                    if (progressWriteVersions[key] == writeVersion) {
+                        DzikirProgressStore.saveCount(context, key, safeCount)
+                    }
+                }
+            }
+        }
     }
 
     DzikirScreenContent(
@@ -226,7 +260,7 @@ fun DzikirScreen(
             onSave = { updatedIds ->
                 selectedWidgetIds = updatedIds
                 showWidgetPicker = false
-                widgetSelectionScope.launch {
+                storageScope.launch {
                     withContext(Dispatchers.IO) {
                         DzikirWidgetSelectionStore.saveSelection(context, updatedIds)
                         DzikirWidgetReceiver.updateAllWidgets(context)

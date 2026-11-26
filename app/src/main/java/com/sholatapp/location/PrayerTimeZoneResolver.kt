@@ -7,9 +7,9 @@ import java.util.TimeZone
  * Resolves an Indonesian prayer location to a civil timezone.
  *
  * Android does not expose a public offline API that maps arbitrary coordinates
- * to an IANA timezone. For this Indonesia-focused app we first use the
- * reverse-geocoded province, then use a geographic fallback. Users can always
- * override the resolved value from Settings.
+ * to an IANA timezone. This Indonesia-focused resolver accepts an optional
+ * locally supplied province hint, then uses an offline geographic fallback.
+ * Users can always override the resolved value from Settings.
  */
 object PrayerTimeZoneResolver {
     const val WIB = "Asia/Jakarta"
@@ -26,7 +26,7 @@ object PrayerTimeZoneResolver {
         fallback: TimeZone = TimeZone.getDefault()
     ): TimeZone {
         val province = adminArea.orEmpty().lowercase(Locale.ROOT)
-        // A country returned by Geocoder is more precise than the deliberately
+        // An explicit local country hint is more precise than the deliberately
         // broad coordinate box, which otherwise includes neighbouring countries.
         val isIndonesia = if (countryCode.isNullOrBlank()) {
             latitude in -12.0..8.5 && longitude in 94.0..142.5
@@ -40,7 +40,7 @@ object PrayerTimeZoneResolver {
             province.containsAny(WIT_PROVINCE_TERMS) -> WIT
             province.containsAny(WITA_PROVINCE_TERMS) -> WITA
             province.containsAny(WIB_PROVINCE_TERMS) -> WIB
-            // Fallback used only when a province is unavailable from Geocoder.
+            // Offline coordinate fallback when no local province hint is available.
             longitude >= 129.0 -> WIT
             longitude >= 115.0 -> WITA
             else -> WIB

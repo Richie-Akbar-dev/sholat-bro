@@ -37,10 +37,39 @@ object WorshipActivityStore {
     )).toSet()
 
     fun currentDateKey(context: Context, nowMillis: Long = System.currentTimeMillis()): String {
-        val timeZone = PrayerLocationStore.loadLocation(context)?.timeZone
-        return SimpleDateFormat("yyyyMMdd", Locale.US).apply {
-            if (timeZone != null) this.timeZone = timeZone
-        }.format(Date(nowMillis))
+        val timeZone = PrayerLocationStore.loadLocation(context)?.timeZone ?: TimeZone.getDefault()
+        return localDateKey(timeZone, nowMillis)
+    }
+
+    /** Pure local date key shared by rollover code and regression tests. */
+    fun localDateKey(timeZone: TimeZone, nowMillis: Long): String =
+        SimpleDateFormat("yyyyMMdd", Locale.US).apply { this.timeZone = timeZone }
+            .format(Date(nowMillis))
+
+    /**
+     * Calculates the next date boundary in the same saved prayer timezone used
+     * by [currentDateKey]. Callers use it on IO to align a long-lived UI model
+     * with local 00:00 instead of polling up to a minute late.
+     */
+    fun millisUntilNextLocalMidnight(
+        context: Context,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Long {
+        val timeZone = PrayerLocationStore.loadLocation(context)?.timeZone ?: TimeZone.getDefault()
+        return millisUntilNextLocalMidnight(timeZone, nowMillis)
+    }
+
+    /** Pure timezone-aware boundary calculation for midnight rollover tests. */
+    fun millisUntilNextLocalMidnight(timeZone: TimeZone, nowMillis: Long): Long {
+        val nextMidnight = Calendar.getInstance(timeZone).apply {
+            timeInMillis = nowMillis
+            add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return (nextMidnight.timeInMillis - nowMillis).coerceAtLeast(1L)
     }
 
     /** Returns all completed items for one local prayer date. */

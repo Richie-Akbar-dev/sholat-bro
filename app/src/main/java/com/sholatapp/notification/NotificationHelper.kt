@@ -83,7 +83,9 @@ class NotificationHelper(private val context: Context) {
         prayerName: String,
         prayerTime: String,
         notificationId: Int,
-        onHistoryArchived: (() -> Unit)? = null
+        onHistoryArchived: (() -> Unit)? = null,
+        /** Caller must already be on Dispatchers.IO when true. */
+        archiveOnCallingThread: Boolean = false
     ) {
         val title = "Waktunya $prayerName!"
         val message = "Sudah masuk waktu $prayerName pukul $prayerTime. Segera laksanakan sholat."
@@ -116,7 +118,8 @@ class NotificationHelper(private val context: Context) {
             prayerName = prayerName,
             prayerTime = prayerTime,
             timestampMillis = timestamp,
-            onHistoryArchived = onHistoryArchived
+            onHistoryArchived = onHistoryArchived,
+            archiveOnCallingThread = archiveOnCallingThread
         )
     }
 
@@ -127,7 +130,9 @@ class NotificationHelper(private val context: Context) {
         prayerName: String,
         prayerTime: String,
         notificationId: Int,
-        onHistoryArchived: (() -> Unit)? = null
+        onHistoryArchived: (() -> Unit)? = null,
+        /** Caller must already be on Dispatchers.IO when true. */
+        archiveOnCallingThread: Boolean = false
     ) {
         val title = "Bangun! $prayerName dalam 20 menit"
         val message = "Waktu $prayerName pukul $prayerTime. Segera bersiap-siap dan berwudhu."
@@ -160,7 +165,8 @@ class NotificationHelper(private val context: Context) {
             prayerName = prayerName,
             prayerTime = prayerTime,
             timestampMillis = timestamp,
-            onHistoryArchived = onHistoryArchived
+            onHistoryArchived = onHistoryArchived,
+            archiveOnCallingThread = archiveOnCallingThread
         )
     }
 
@@ -171,9 +177,10 @@ class NotificationHelper(private val context: Context) {
         prayerName: String,
         prayerTime: String,
         timestampMillis: Long,
-        onHistoryArchived: (() -> Unit)?
+        onHistoryArchived: (() -> Unit)?,
+        archiveOnCallingThread: Boolean
     ) {
-        historyScope.launch {
+        val archive = {
             try {
                 runCatching {
                     NotificationHistoryStore.record(
@@ -191,6 +198,11 @@ class NotificationHelper(private val context: Context) {
                 // archive finishes, while ordinary callers can omit this hook.
                 onHistoryArchived?.invoke()
             }
+        }
+        if (archiveOnCallingThread) {
+            archive()
+        } else {
+            historyScope.launch { archive() }
         }
     }
 

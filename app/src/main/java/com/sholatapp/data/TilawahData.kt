@@ -107,6 +107,25 @@ object TilawahData {
     /** Current calendar date for the active prayer-location timezone. */
     fun currentPlanDateKey(context: Context): String = todayKey(context)
 
+    /** Exact remaining delay to the next prayer-location local midnight. */
+    fun millisUntilNextPlanMidnight(
+        context: Context,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Long = millisUntilNextMidnight(planTimeZone(context), nowMillis)
+
+    /** Pure local-midnight calculation used by the plan and unit tests. */
+    fun millisUntilNextMidnight(timeZone: TimeZone, nowMillis: Long): Long {
+        val calendar = Calendar.getInstance(timeZone).apply {
+            timeInMillis = nowMillis
+            add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return (calendar.timeInMillis - nowMillis).coerceAtLeast(1L)
+    }
+
     private fun normalizeStartVerse(value: Int): Int = value.coerceIn(1, TOTAL_QURAN_VERSES + 1)
 
     private fun addDays(dateKey: String, days: Int, timeZone: TimeZone): String {

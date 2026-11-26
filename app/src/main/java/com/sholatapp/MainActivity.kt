@@ -10,6 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.sholatapp.azan.AzanPlayer
+import com.sholatapp.data.DzikirProgressStore
 import com.sholatapp.data.LocalPrayerPlaceStore
 import com.sholatapp.ui.theme.MubinColors
 import com.sholatapp.ui.theme.SholatAppTheme
@@ -44,6 +46,7 @@ import com.sholatapp.viewmodel.MutabaahViewModel
 import com.sholatapp.viewmodel.PrayerViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class AppTab(
@@ -59,6 +62,13 @@ enum class AppTab(
     PENGATURAN("Pengaturan", Icons.Default.Settings)
 }
 
+/** Small private launch snapshot loaded before any preference-backed UI renders. */
+private data class MainLaunchSnapshot(
+    val isFirstRun: Boolean,
+    val hasChosenAzan: Boolean,
+    val userName: String
+)
+
 class MainActivity : ComponentActivity() {
 
     private val viewModel: PrayerViewModel by viewModels()
@@ -66,6 +76,7 @@ class MainActivity : ComponentActivity() {
     private val mutabaahViewModel: MutabaahViewModel by viewModels()
     private val appPrefs by lazy { getSharedPreferences("sholatapp_prefs", MODE_PRIVATE) }
     private val azanPlayer by lazy { AzanPlayer(this) }
+    private var launchSnapshot by mutableStateOf<MainLaunchSnapshot?>(null)
     private var requestedTab by mutableStateOf<AppTab?>(null)
     // A separate event counter lets a second Widget tap reopen Salat even when
     // the requested tab value is already SALAT.
@@ -86,267 +97,307 @@ class MainActivity : ComponentActivity() {
         requestedTab = tabForIntent(intent)
         requestedNotificationDetail = prayerNotificationDetailFromIntent(intent)
 
-        val isFirstRun = appPrefs.getBoolean("is_first_run", true)
-        val hasChosenAzan = azanPlayer.hasSelectedAzan()
         setContent {
             SholatAppTheme {
-                var showMubinWelcome by rememberSaveable { mutableStateOf(true) }
-                var postLaunchActionsRequested by rememberSaveable { mutableStateOf(false) }
+                val snapshot = launchSnapshot
+                if (snapshot == null) {
+                    // Keep the private launch read off the UI thread without
+                    // exposing a blank shell or any account/network state.
+                    MubinLaunchScreen(onFinished = {})
+                } else {
+                    val isFirstRun = snapshot.isFirstRun
+                    val hasChosenAzan = snapshot.hasChosenAzan
+                    var showMubinWelcome by rememberSaveable { mutableStateOf(true) }
+                    var postLaunchActionsRequested by rememberSaveable { mutableStateOf(false) }
 
-                // The system prompts wait until the splash has faded away so a
-                // permission dialog never cuts through the opening transition.
-                LaunchedEffect(showMubinWelcome) {
-                    if (!showMubinWelcome && !postLaunchActionsRequested) {
-                        delay(MUBIN_SPLASH_EXIT_DURATION_MS.toLong())
-                        requestPermissions()
-                        checkExactAlarmPermission()
-                        postLaunchActionsRequested = true
-                    }
-                }
-
-                Crossfade(
-                    targetState = showMubinWelcome,
-                    animationSpec = tween(durationMillis = MUBIN_SPLASH_EXIT_DURATION_MS.toInt()),
-                    label = "mubinLaunchCrossfade"
-                ) { displayingWelcome ->
-                    if (displayingWelcome) {
-                        MubinLaunchScreen(onFinished = { showMubinWelcome = false })
-                    } else {
-                        when {
-                    // Step 1: First run — Welcome screen (enter name)
-                    isFirstRun -> {
-                        WelcomeScreen(
-                            onComplete = { name ->
-                                appPrefs.edit()
-                                    .putString("user_name", name)
-                                    .putBoolean("is_first_run", false)
-                                    .apply()
-                                recreate()
-                            }
-                        )
-                    }
-                    // Step 2: Name set but azan not chosen — Azan picker
-                    !hasChosenAzan -> {
-                        AzanPickerScreen(
-                            azanPlayer = azanPlayer,
-                            onComplete = { recreate() }
-                        )
-                    }
-                    // Step 3: Main app
-                    else -> {
-                        // Widget taps must work both on a cold start and when
-                        // this Activity is already alive and receives onNewIntent.
-                        var selectedTab by remember {
-                            mutableStateOf(requestedTab ?: AppTab.BERANDA)
+                    // The system prompts wait until the splash has faded away so a
+                    // permission dialog never cuts through the opening transition.
+                    LaunchedEffect(showMubinWelcome) {
+                        if (!showMubinWelcome && !postLaunchActionsRequested) {
+                            delay(MUBIN_SPLASH_EXIT_DURATION_MS.toLong())
+                            requestPermissions()
+                            checkExactAlarmPermission()
+                            postLaunchActionsRequested = true
                         }
-                        LaunchedEffect(requestedTabEvent) {
-                            requestedTab?.let { selectedTab = it }
-                        }
-                        var showKiblat by remember { mutableStateOf(false) }
-                        var showMushaf by remember { mutableStateOf(false) }
-                        var showQuran by remember { mutableStateOf(false) }
-                        var showDoa by remember { mutableStateOf(false) }
-                        var showMutabaah by remember { mutableStateOf(false) }
-                        var showNotificationHistory by remember { mutableStateOf(false) }
-                        var showAzanPicker by remember { mutableStateOf(false) }
-                        var showProfile by remember { mutableStateOf(false) }
-                        var notificationDetail by remember { mutableStateOf(requestedNotificationDetail) }
-                        var nearestMosqueName by remember { mutableStateOf("") }
-                        val hasOpenOverlay = showKiblat || showMushaf || showQuran || showDoa ||
-                            showMutabaah || showNotificationHistory || showAzanPicker || showProfile ||
-                            notificationDetail != null
+                    }
 
-                        LaunchedEffect(requestedNotificationDetailEvent) {
-                            requestedNotificationDetail?.let { notificationDetail = it }
-                        }
-
-                        BackHandler(enabled = hasOpenOverlay) {
+                    Crossfade(
+                        targetState = showMubinWelcome,
+                        animationSpec = tween(durationMillis = MUBIN_SPLASH_EXIT_DURATION_MS.toInt()),
+                        label = "mubinLaunchCrossfade"
+                    ) { displayingWelcome ->
+                        if (displayingWelcome) {
+                            MubinLaunchScreen(onFinished = { showMubinWelcome = false })
+                        } else {
                             when {
-                                showAzanPicker -> showAzanPicker = false
-                                notificationDetail != null -> notificationDetail = null
-                                showNotificationHistory -> showNotificationHistory = false
-                                showProfile -> showProfile = false
-                                showDoa -> showDoa = false
-                                showQuran -> showQuran = false
-                                showMushaf -> showMushaf = false
-                                showMutabaah -> showMutabaah = false
-                                showKiblat -> showKiblat = false
-                            }
-                        }
-
-                        val uiState by viewModel.uiState.collectAsState()
-                        // PrayerViewModel ticks every second in the saved local
-                        // timezone, so this refresh reaches Mutaba'ah exactly
-                        // when the visible local date rolls over.
-                        val activePrayerDateKey = uiState.prayerSchedule?.currentDateKey()
-                        LaunchedEffect(activePrayerDateKey) {
-                            mutabaahViewModel.refresh()
-                        }
-                        val userName = remember {
-                            appPrefs.getString("user_name", "") ?: ""
-                        }
-                        LaunchedEffect(uiState.locationAddress, notificationDetail?.timestampMillis) {
-                            nearestMosqueName = withContext(Dispatchers.IO) {
-                                LocalPrayerPlaceStore.displayName(
-                                    this@MainActivity,
-                                    uiState.locationAddress
-                                )
-                            }
-                        }
-
-                        Scaffold(
-                            containerColor = MubinColors.WarmOffWhite,
-                            bottomBar = {
-                                if (!hasOpenOverlay) {
-                                    BottomNavBar(
-                                        selectedTab = selectedTab,
-                                        onTabSelected = { selectedTab = it }
-                                    )
-                                }
-                            }
-                        ) { paddingValues ->
-                            Box(modifier = Modifier.padding(paddingValues)) {
-                                when (selectedTab) {
-                                    AppTab.BERANDA -> HomeScreen(
-                                        viewModel = viewModel,
-                                        onRefreshLocation = ::refreshLocationWithPermission,
-                                        userName = userName,
-                                        onKiblatClick = { showKiblat = true },
-                                        onDzikirClick = { selectedTab = AppTab.ZIKIR_DOA },
-                                        onMutabaahClick = { showMutabaah = true },
-                                        onNotificationClick = { showNotificationHistory = true },
-                                        onSettingsClick = { selectedTab = AppTab.PENGATURAN },
-                                        onSalatClick = { selectedTab = AppTab.SALAT },
-                                        onMushafClick = { showMushaf = true },
-                                        mutabaahViewModel = mutabaahViewModel
-                                    )
-                                    AppTab.SALAT -> SalatScreen(
-                                        viewModel = viewModel,
-                                        onRefreshLocation = ::refreshLocationWithPermission
-                                    )
-                                    AppTab.ZIKIR_DOA -> DzikirScreen(
-                                        prayerSchedule = uiState.prayerSchedule,
-                                        onQuranClick = { showQuran = true },
-                                        onDoaClick = { showDoa = true }
-                                    )
-                                    AppTab.PUASA -> PuasaScreen(
-                                        viewModel = viewModel,
-                                        onRefreshLocation = ::refreshLocationWithPermission,
-                                        onDoaClick = { showDoa = true }
-                                    )
-                                    AppTab.PENGATURAN -> SettingsScreen(
-                                        uiState = uiState,
-                                        onToggleAlarm = { viewModel.toggleAlarm(it) },
-                                        onTogglePrepAlarm = { viewModel.togglePrepAlarm(it) },
-                                        onToggleDnd = { viewModel.toggleDnd(it) },
-                                        onRefreshLocation = ::refreshLocationWithPermission,
-                                        onTimeZoneChange = { viewModel.setTimeZoneOverride(it) },
-                                        userName = userName,
-                                        context = this@MainActivity,
-                                        onResetDzikir = {
-                                            val reset = DzikirProgressStore.resetActive(
-                                                context = this@MainActivity,
-                                                schedule = uiState.prayerSchedule
-                                            )
-                                            android.widget.Toast.makeText(
-                                                this@MainActivity,
-                                                "Progress Dzikir aktif direset (${reset.activePrayerName})",
-                                                android.widget.Toast.LENGTH_SHORT
-                                            ).show()
-                                        },
-                                        onChangeAzan = { showAzanPicker = true },
-                                        onCalculationMethodChange = { viewModel.setCalculationMethod(it) },
-                                        onProfileClick = { showProfile = true }
-                                    )
-                                }
-
-                                // Kiblat overlay
-                                if (showKiblat) {
-                                    KiblatScreen(
-                                        context = this@MainActivity,
-                                        latitude = uiState.latitude,
-                                        longitude = uiState.longitude,
-                                        locationName = uiState.locationAddress,
-                                        isLocationAvailable = uiState.isLocationAvailable,
-                                        onRefreshLocation = ::refreshLocationWithPermission,
-                                        onBack = { showKiblat = false }
-                                    )
-                                }
-
-                                // Mutabaah overlay, opened from Beranda.
-                                if (showMutabaah) {
-                                    IbadahScreen(
-                                        onBack = { showMutabaah = false },
-                                        mutabaahViewModel = mutabaahViewModel
-                                    )
-                                }
-
-                                // Scheduled Mushaf overlay, opened from Beranda.
-                                if (showMushaf) {
-                                    MushafScheduleScreen(
-                                        context = this@MainActivity,
-                                        onBack = { showMushaf = false }
-                                    )
-                                }
-
-                                // Full Al-Qur'an overlay, opened from Dzikir.
-                                if (showQuran) {
-                                    QuranScreen(
-                                        context = this@MainActivity,
-                                        onBack = { showQuran = false }
-                                    )
-                                }
-
-                                // Doa overlay, opened from Dzikir.
-                                if (showDoa) {
-                                    DoaScreen(onBack = { showDoa = false })
-                                }
-
-                                // Notification history overlay, opened from Home.
-                                if (showNotificationHistory) {
-                                    NotificationHistoryScreen(
-                                        onBack = { showNotificationHistory = false },
-                                        onOpenPrayerDetail = { notificationDetail = it }
-                                    )
-                                }
-
-                                // Local Profile overlay, opened from Settings identity.
-                                if (showProfile) {
-                                    ProfileScreen(
-                                        userName = userName,
-                                        onBack = { showProfile = false }
-                                    )
-                                }
-
-                                // Notification detail can be opened from history or a real
-                                // Android notification; its journal shortcut opens Mutaba'ah.
-                                notificationDetail?.let { detail ->
-                                    PrayerNotificationDetailSheet(
-                                        detail = detail,
-                                        mosqueName = nearestMosqueName.ifBlank { "Belum ditetapkan" },
-                                        timeZoneId = uiState.timeZoneId,
-                                        onDismiss = { notificationDetail = null },
-                                        onOpenJournal = {
-                                            notificationDetail = null
-                                            showNotificationHistory = false
-                                            showMutabaah = true
+                                // Step 1: First run — Welcome screen (enter name)
+                                isFirstRun -> {
+                                    WelcomeScreen(
+                                        onComplete = { name ->
+                                            lifecycleScope.launch {
+                                                withContext(Dispatchers.IO) {
+                                                    appPrefs.edit()
+                                                        .putString("user_name", name)
+                                                        .putBoolean("is_first_run", false)
+                                                        .apply()
+                                                }
+                                                recreate()
+                                            }
                                         }
                                     )
                                 }
-
-                                // Azan picker overlay (from Settings)
-                                if (showAzanPicker) {
+                                // Step 2: Name set but azan not chosen — Azan picker
+                                !hasChosenAzan -> {
                                     AzanPickerScreen(
                                         azanPlayer = azanPlayer,
-                                        onComplete = { showAzanPicker = false }
+                                        onComplete = { recreate() }
                                     )
+                                }
+                                // Step 3: Main app
+                                else -> {
+                                    // Widget taps must work both on a cold start and when
+                                    // this Activity is already alive and receives onNewIntent.
+                                    val localPersistenceScope = rememberCoroutineScope()
+                                    var selectedTab by remember {
+                                        mutableStateOf(requestedTab ?: AppTab.BERANDA)
+                                    }
+                                    LaunchedEffect(requestedTabEvent) {
+                                        requestedTab?.let { selectedTab = it }
+                                    }
+                                    var showKiblat by remember { mutableStateOf(false) }
+                                    var showMushaf by remember { mutableStateOf(false) }
+                                    var showQuran by remember { mutableStateOf(false) }
+                                    var showDoa by remember { mutableStateOf(false) }
+                                    var showMutabaah by remember { mutableStateOf(false) }
+                                    var showNotificationHistory by remember { mutableStateOf(false) }
+                                    var showAzanPicker by remember { mutableStateOf(false) }
+                                    var azanSelectionRevision by remember { mutableIntStateOf(0) }
+                                    var showProfile by remember { mutableStateOf(false) }
+                                    var notificationDetail by remember { mutableStateOf(requestedNotificationDetail) }
+                                    var nearestMosqueName by remember { mutableStateOf("") }
+                                    val hasOpenOverlay = showKiblat || showMushaf || showQuran || showDoa ||
+                                        showMutabaah || showNotificationHistory || showAzanPicker || showProfile ||
+                                        notificationDetail != null
+
+                                    LaunchedEffect(requestedNotificationDetailEvent) {
+                                        requestedNotificationDetail?.let { notificationDetail = it }
+                                    }
+
+                                    BackHandler(enabled = hasOpenOverlay) {
+                                        when {
+                                            showAzanPicker -> showAzanPicker = false
+                                            notificationDetail != null -> notificationDetail = null
+                                            showNotificationHistory -> showNotificationHistory = false
+                                            showProfile -> showProfile = false
+                                            showDoa -> showDoa = false
+                                            showQuran -> showQuran = false
+                                            showMushaf -> showMushaf = false
+                                            showMutabaah -> showMutabaah = false
+                                            showKiblat -> showKiblat = false
+                                        }
+                                    }
+
+                                    val uiState by viewModel.uiState.collectAsState()
+                                    // PrayerViewModel ticks every second in the saved local
+                                    // timezone, so this refresh reaches Mutaba'ah exactly
+                                    // when the visible local date rolls over.
+                                    val activePrayerDateKey = uiState.prayerSchedule?.currentDateKey()
+                                    LaunchedEffect(activePrayerDateKey) {
+                                        mutabaahViewModel.refresh()
+                                    }
+                                    val userName = snapshot.userName
+                                    LaunchedEffect(uiState.locationAddress, notificationDetail?.timestampMillis) {
+                                        nearestMosqueName = withContext(Dispatchers.IO) {
+                                            LocalPrayerPlaceStore.displayName(
+                                                this@MainActivity,
+                                                uiState.locationAddress
+                                            )
+                                        }
+                                    }
+
+                                    Scaffold(
+                                        containerColor = MubinColors.WarmOffWhite,
+                                        bottomBar = {
+                                            if (!hasOpenOverlay) {
+                                                BottomNavBar(
+                                                    selectedTab = selectedTab,
+                                                    onTabSelected = { selectedTab = it }
+                                                )
+                                            }
+                                        }
+                                    ) { paddingValues ->
+                                        Box(modifier = Modifier.padding(paddingValues)) {
+                                            when (selectedTab) {
+                                                AppTab.BERANDA -> HomeScreen(
+                                                    viewModel = viewModel,
+                                                    onRefreshLocation = ::refreshLocationWithPermission,
+                                                    userName = userName,
+                                                    onKiblatClick = { showKiblat = true },
+                                                    onDzikirClick = { selectedTab = AppTab.ZIKIR_DOA },
+                                                    onMutabaahClick = { showMutabaah = true },
+                                                    onNotificationClick = { showNotificationHistory = true },
+                                                    onSettingsClick = { selectedTab = AppTab.PENGATURAN },
+                                                    onSalatClick = { selectedTab = AppTab.SALAT },
+                                                    onMushafClick = { showMushaf = true },
+                                                    mutabaahViewModel = mutabaahViewModel
+                                                )
+                                                AppTab.SALAT -> SalatScreen(
+                                                    viewModel = viewModel,
+                                                    onRefreshLocation = ::refreshLocationWithPermission
+                                                )
+                                                AppTab.ZIKIR_DOA -> DzikirScreen(
+                                                    prayerSchedule = uiState.prayerSchedule,
+                                                    onQuranClick = { showQuran = true },
+                                                    onDoaClick = { showDoa = true }
+                                                )
+                                                AppTab.PUASA -> PuasaScreen(
+                                                    viewModel = viewModel,
+                                                    onRefreshLocation = ::refreshLocationWithPermission,
+                                                    onDoaClick = { showDoa = true }
+                                                )
+                                                AppTab.PENGATURAN -> SettingsScreen(
+                                                    uiState = uiState,
+                                                    onToggleAlarm = { viewModel.toggleAlarm(it) },
+                                                    onTogglePrepAlarm = { viewModel.togglePrepAlarm(it) },
+                                                    onToggleDnd = { viewModel.toggleDnd(it) },
+                                                    onRefreshLocation = ::refreshLocationWithPermission,
+                                                    onTimeZoneChange = { viewModel.setTimeZoneOverride(it) },
+                                                    userName = userName,
+                                                    context = this@MainActivity,
+                                                    azanSelectionRevision = azanSelectionRevision,
+                                                    onResetDzikir = {
+                                                        localPersistenceScope.launch {
+                                                            val reset = withContext(Dispatchers.IO) {
+                                                                val nowMillis = System.currentTimeMillis()
+                                                                val activeWindow = resolveDzikirPrayerWindow(
+                                                                    schedule = uiState.prayerSchedule,
+                                                                    nowMillis = nowMillis
+                                                                )
+                                                                DzikirProgressStore.resetActive(
+                                                                    context = this@MainActivity,
+                                                                    dailyDateKey = dzikirDateKey(
+                                                                        uiState.prayerSchedule,
+                                                                        nowMillis
+                                                                    ),
+                                                                    afterPrayerWindowKey = activeWindow.key,
+                                                                    activePrayerName = activeWindow.prayerName
+                                                                )
+                                                            }
+                                                            android.widget.Toast.makeText(
+                                                                this@MainActivity,
+                                                                "Progress Dzikir aktif direset (${reset.activePrayerName})",
+                                                                android.widget.Toast.LENGTH_SHORT
+                                                            ).show()
+                                                        }
+                                                    },
+                                                    onChangeAzan = { showAzanPicker = true },
+                                                    onCalculationMethodChange = { viewModel.setCalculationMethod(it) },
+                                                    onProfileClick = { showProfile = true }
+                                                )
+                                            }
+
+                                            // Kiblat overlay
+                                            if (showKiblat) {
+                                                KiblatScreen(
+                                                    context = this@MainActivity,
+                                                    latitude = uiState.latitude,
+                                                    longitude = uiState.longitude,
+                                                    locationName = uiState.locationAddress,
+                                                    isLocationAvailable = uiState.isLocationAvailable,
+                                                    onRefreshLocation = ::refreshLocationWithPermission,
+                                                    onBack = { showKiblat = false }
+                                                )
+                                            }
+
+                                            // Mutabaah overlay, opened from Beranda.
+                                            if (showMutabaah) {
+                                                IbadahScreen(
+                                                    onBack = { showMutabaah = false },
+                                                    mutabaahViewModel = mutabaahViewModel
+                                                )
+                                            }
+
+                                            // Scheduled Mushaf overlay, opened from Beranda.
+                                            if (showMushaf) {
+                                                MushafScheduleScreen(
+                                                    context = this@MainActivity,
+                                                    onBack = { showMushaf = false }
+                                                )
+                                            }
+
+                                            // Full Al-Qur'an overlay, opened from Dzikir.
+                                            if (showQuran) {
+                                                QuranScreen(
+                                                    context = this@MainActivity,
+                                                    onBack = { showQuran = false }
+                                                )
+                                            }
+
+                                            // Doa overlay, opened from Dzikir.
+                                            if (showDoa) {
+                                                DoaScreen(onBack = { showDoa = false })
+                                            }
+
+                                            // Notification history overlay, opened from Home.
+                                            if (showNotificationHistory) {
+                                                NotificationHistoryScreen(
+                                                    onBack = { showNotificationHistory = false },
+                                                    onOpenPrayerDetail = { notificationDetail = it }
+                                                )
+                                            }
+
+                                            // Local Profile overlay, opened from Settings identity.
+                                            if (showProfile) {
+                                                ProfileScreen(
+                                                    userName = userName,
+                                                    onBack = { showProfile = false }
+                                                )
+                                            }
+
+                                            // Notification detail can be opened from history or a real
+                                            // Android notification; its journal shortcut opens Mutaba'ah.
+                                            notificationDetail?.let { detail ->
+                                                PrayerNotificationDetailSheet(
+                                                    detail = detail,
+                                                    mosqueName = nearestMosqueName.ifBlank { "Belum ditetapkan" },
+                                                    timeZoneId = uiState.timeZoneId,
+                                                    onDismiss = { notificationDetail = null },
+                                                    onOpenJournal = {
+                                                        notificationDetail = null
+                                                        showNotificationHistory = false
+                                                        showMutabaah = true
+                                                    }
+                                                )
+                                            }
+
+                                            // Azan picker overlay (from Settings)
+                                            if (showAzanPicker) {
+                                                AzanPickerScreen(
+                                                    azanPlayer = azanPlayer,
+                                                    onComplete = {
+                                                        showAzanPicker = false
+                                                        azanSelectionRevision++
+                                                        viewModel.checkAzanAvailability()
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
-                }
-                }
+            }
+        }
+
+        lifecycleScope.launch {
+            launchSnapshot = withContext(Dispatchers.IO) {
+                MainLaunchSnapshot(
+                    isFirstRun = appPrefs.getBoolean("is_first_run", true),
+                    hasChosenAzan = azanPlayer.hasSelectedAzan(),
+                    userName = appPrefs.getString("user_name", "").orEmpty()
+                )
             }
         }
     }

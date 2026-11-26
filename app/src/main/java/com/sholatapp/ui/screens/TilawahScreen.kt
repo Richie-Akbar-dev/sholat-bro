@@ -88,11 +88,14 @@ fun MushafScheduleScreen(
     // is not repeated once per clock tick while this screen remains open.
     LaunchedEffect(context) {
         while (true) {
-            val nextDateKey = withContext(Dispatchers.IO) {
-                TilawahData.currentPlanDateKey(context)
+            val snapshot = withContext(Dispatchers.IO) {
+                TilawahData.currentPlanDateKey(context) to
+                    TilawahData.millisUntilNextPlanMidnight(context)
             }
-            if (nextDateKey != planDateKey) planDateKey = nextDateKey
-            delay(60_000)
+            if (snapshot.first != planDateKey) planDateKey = snapshot.first
+            // The active plan, portion, and streak must rotate at the exact
+            // local prayer-location midnight rather than a drifting poll.
+            delay(snapshot.second + 25L)
         }
     }
 
