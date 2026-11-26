@@ -62,6 +62,16 @@ jobs:
           java-version: "17"
           cache: gradle
 
+      - name: Enable KVM acceleration
+        shell: bash
+        run: |
+          test -e /dev/kvm
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0660", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo chmod 666 /dev/kvm
+          ls -l /dev/kvm
+
       - name: Run offline virtual-device smoke tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
