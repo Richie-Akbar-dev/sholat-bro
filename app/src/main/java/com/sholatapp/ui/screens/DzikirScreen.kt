@@ -1333,6 +1333,13 @@ private fun DzikirFocusCounter(
                         color = DzikirMubinColors.Hero,
                         fontWeight = FontWeight.Bold
                     )
+                    Text(
+                        text = if (completed) "TARGET TERCAPAI" else "+1 TAP",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (completed) DzikirMubinColors.MintText else DzikirMubinColors.GoldDark,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.65.sp
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = if (completed) Icons.Default.CheckCircle else Icons.Default.TouchApp,
