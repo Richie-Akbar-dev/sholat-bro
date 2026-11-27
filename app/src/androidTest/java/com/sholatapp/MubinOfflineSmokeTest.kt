@@ -128,7 +128,7 @@ class MubinOfflineSmokeTest {
         waitForTag("open_tasbih_focus")
         composeRule.onNodeWithTag("open_tasbih_focus").performClick()
         waitForTag("tasbih_current_count")
-        composeRule.onNodeWithTag("tasbih_counter_tap").performClick()
+        composeRule.onNodeWithTag("tasbih_counter_tap").performScrollTo().performClick()
         waitForContentDescription("Hitungan tasbih 2")
         waitForLocalCondition("tasbih counter persistence") {
             TasbihStateStore.load(context).currentCount == 2

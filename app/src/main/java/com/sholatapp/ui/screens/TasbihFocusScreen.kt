@@ -656,9 +656,11 @@ private fun TasbihCounterCard(
                 modifier = Modifier
                     .size(if (cleanMode) 152.dp else 132.dp)
                     .testTag("tasbih_counter_tap")
-                    .semantics { contentDescription = "Tambah hitungan tasbih" }
                     .clip(CircleShape)
-                    .clickable(onClick = onAdvance),
+                    .clickable(
+                        onClickLabel = "Tambah hitungan tasbih",
+                        onClick = onAdvance
+                    ),
                 color = TasbihMubinColors.Forest,
                 shape = CircleShape,
                 border = BorderStroke(4.dp, TasbihMubinColors.Gold.copy(alpha = 0.72f)),
