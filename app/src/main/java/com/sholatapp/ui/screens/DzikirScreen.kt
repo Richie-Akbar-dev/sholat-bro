@@ -132,6 +132,7 @@ fun DzikirScreen(
     val allDzikir = remember { DzikirData.getAllDzikir() }
     var selectedCategory by remember { mutableStateOf(DzikirCategory.PAGI) }
     var focusedItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showTasbihFocus by rememberSaveable { mutableStateOf(false) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showWidgetPicker by rememberSaveable { mutableStateOf(false) }
     var selectedWidgetIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -222,43 +223,54 @@ fun DzikirScreen(
         }
     }
 
-    DzikirScreenContent(
-        selectedCategory = selectedCategory,
-        filteredItems = filteredItems,
-        totalItemCount = dailyProgress.totalItems,
-        totalCompleted = dailyProgress.completedItems,
-        dailyCompletedRepetitions = dailyProgress.completedRepetitions,
-        dailyTargetRepetitions = dailyProgress.targetRepetitions,
-        completedInCategory = completedInCategory,
-        selectedWidgetCount = selectedWidgetIds.size,
-        afterPrayerWindow = afterPrayerWindow,
-        focusedItem = focusedItem,
-        countFor = { item -> progressMap[item.id] ?: 0 },
-        onCategorySelected = { category ->
-            selectedCategory = category
-            focusedItemId = null
-        },
-        onOpenItem = { item -> focusedItemId = item.id },
-        onCloseFocus = { focusedItemId = null },
-        onCount = { item ->
-            val currentCount = progressMap[item.id] ?: 0
-            if (currentCount < item.targetCount) {
-                updateCount(item, currentCount + 1)
-                triggerDzikirHaptic(context)
-            }
-        },
-        onResetCount = { item -> updateCount(item, 0) },
-        onNextItem = { item ->
-            val currentIndex = filteredItems.indexOfFirst { it.id == item.id }
-            if (filteredItems.isNotEmpty()) {
-                focusedItemId = filteredItems[(currentIndex + 1).floorMod(filteredItems.size)].id
-            }
-        },
-        onPulseHaptic = { triggerDzikirHaptic(context) },
-        onChooseWidget = { showWidgetPicker = true },
-        onQuranClick = onQuranClick,
-        onDoaClick = onDoaClick
-    )
+    if (showTasbihFocus) {
+        // Tasbih owns a separate persistent 999-count state. Keep it outside
+        // the stateless daily-Dzikir content surface so previews and the
+        // prayer-window scoped counter cannot accidentally share it.
+        TasbihFocusScreen(onBack = { showTasbihFocus = false })
+    } else {
+        DzikirScreenContent(
+            selectedCategory = selectedCategory,
+            filteredItems = filteredItems,
+            totalItemCount = dailyProgress.totalItems,
+            totalCompleted = dailyProgress.completedItems,
+            dailyCompletedRepetitions = dailyProgress.completedRepetitions,
+            dailyTargetRepetitions = dailyProgress.targetRepetitions,
+            completedInCategory = completedInCategory,
+            selectedWidgetCount = selectedWidgetIds.size,
+            afterPrayerWindow = afterPrayerWindow,
+            focusedItem = focusedItem,
+            countFor = { item -> progressMap[item.id] ?: 0 },
+            onCategorySelected = { category ->
+                selectedCategory = category
+                focusedItemId = null
+            },
+            onOpenItem = { item -> focusedItemId = item.id },
+            onCloseFocus = { focusedItemId = null },
+            onOpenTasbihFocus = {
+                focusedItemId = null
+                showTasbihFocus = true
+            },
+            onCount = { item ->
+                val currentCount = progressMap[item.id] ?: 0
+                if (currentCount < item.targetCount) {
+                    updateCount(item, currentCount + 1)
+                    triggerDzikirHaptic(context)
+                }
+            },
+            onResetCount = { item -> updateCount(item, 0) },
+            onNextItem = { item ->
+                val currentIndex = filteredItems.indexOfFirst { it.id == item.id }
+                if (filteredItems.isNotEmpty()) {
+                    focusedItemId = filteredItems[(currentIndex + 1).floorMod(filteredItems.size)].id
+                }
+            },
+            onPulseHaptic = { triggerDzikirHaptic(context) },
+            onChooseWidget = { showWidgetPicker = true },
+            onQuranClick = onQuranClick,
+            onDoaClick = onDoaClick
+        )
+    }
 
     if (showWidgetPicker) {
         DzikirWidgetPickerDialog(
@@ -300,6 +312,7 @@ internal fun DzikirScreenContent(
     onCategorySelected: (DzikirCategory) -> Unit,
     onOpenItem: (DzikirItem) -> Unit,
     onCloseFocus: () -> Unit,
+    onOpenTasbihFocus: () -> Unit = {},
     onCount: (DzikirItem) -> Unit,
     onResetCount: (DzikirItem) -> Unit,
     onNextItem: (DzikirItem) -> Unit,
@@ -324,6 +337,7 @@ internal fun DzikirScreenContent(
             countFor = countFor,
             onCategorySelected = onCategorySelected,
             onOpenItem = onOpenItem,
+            onOpenTasbihFocus = onOpenTasbihFocus,
             onChooseWidget = onChooseWidget,
             onQuranClick = onQuranClick,
             onDoaClick = onDoaClick
@@ -358,6 +372,7 @@ private fun DzikirListContent(
     countFor: (DzikirItem) -> Int,
     onCategorySelected: (DzikirCategory) -> Unit,
     onOpenItem: (DzikirItem) -> Unit,
+    onOpenTasbihFocus: () -> Unit,
     onChooseWidget: () -> Unit,
     onQuranClick: () -> Unit,
     onDoaClick: () -> Unit
@@ -375,6 +390,7 @@ private fun DzikirListContent(
             selectedCategory = selectedCategory,
             selectedWidgetCount = selectedWidgetCount,
             onCategorySelected = onCategorySelected,
+            onOpenTasbihFocus = onOpenTasbihFocus,
             onChooseWidget = onChooseWidget,
             onQuranClick = onQuranClick,
             onDoaClick = onDoaClick
@@ -425,6 +441,7 @@ private fun DzikirListHero(
     selectedCategory: DzikirCategory,
     selectedWidgetCount: Int,
     onCategorySelected: (DzikirCategory) -> Unit,
+    onOpenTasbihFocus: () -> Unit,
     onChooseWidget: () -> Unit,
     onQuranClick: () -> Unit,
     onDoaClick: () -> Unit
@@ -536,6 +553,50 @@ private fun DzikirListHero(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("open_tasbih_focus")
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(onClick = onOpenTasbihFocus),
+                color = DzikirMubinColors.Gold.copy(alpha = 0.18f),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, DzikirMubinColors.Gold.copy(alpha = 0.48f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.TouchApp,
+                        contentDescription = null,
+                        tint = DzikirMubinColors.Gold,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(9.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Tasbih Fokus",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "999 hitungan · manik interaktif · tersimpan lokal",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DzikirMubinColors.HeroTextMuted
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = "Buka Tasbih Fokus",
+                        tint = DzikirMubinColors.Gold,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()

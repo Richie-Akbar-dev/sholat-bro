@@ -21,6 +21,8 @@ import com.sholatapp.calculation.PrayerCalculationMethod
 import com.sholatapp.calculation.PrayerCalculationPreferences
 import com.sholatapp.data.DzikirWidgetSelectionStore
 import com.sholatapp.data.LocalPrayerPlaceStore
+import com.sholatapp.data.TasbihStateStore
+import com.sholatapp.data.TasbihTab
 import com.sholatapp.location.PrayerLocationStore
 import com.sholatapp.notification.NotificationHelper
 import org.junit.After
@@ -64,6 +66,7 @@ class MubinOfflineSmokeTest {
             .putBoolean("azan_ready", true)
             .commit()
         context.getSharedPreferences("dzikir_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("tasbih_prefs", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("dzikir_widget_prefs", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("local_prayer_place_prefs", Context.MODE_PRIVATE).edit().clear().commit()
         PrayerLocationStore.preferences(context).edit().clear().commit()
@@ -115,6 +118,28 @@ class MubinOfflineSmokeTest {
         }
         waitForText("1 dari 679 bacaan")
         composeRule.onNodeWithText("0,1%").assertIsDisplayed()
+    }
+
+    @Test
+    fun tasbihFocusPersistsItsOwnLocal999Counter() {
+        launchMain()
+        composeRule.onNodeWithTag("bottom_navigation_ZIKIR_DOA").performClick()
+        waitForTag("open_tasbih_focus")
+        composeRule.onNodeWithTag("open_tasbih_focus").performClick()
+        waitForTag("tasbih_current_count")
+        composeRule.onNodeWithTag("tasbih_counter_tap").performClick()
+        waitForLocalCondition("tasbih counter persistence") {
+            TasbihStateStore.load(context).currentCount == 2
+        }
+        composeRule.onNodeWithTag("tasbih_clean_toggle").performClick()
+        composeRule.onNodeWithTag("tasbih_tab_ARAB").performClick()
+        waitForLocalCondition("tasbih display preferences") {
+            TasbihStateStore.load(context).let { it.cleanMode && it.activeTab == TasbihTab.ARAB }
+        }
+
+        // Daily Dzikir data keeps its own storage and remains untouched by this
+        // independent, long-running 999-count Tasbih.
+        assertEquals(0, context.getSharedPreferences("dzikir_prefs", Context.MODE_PRIVATE).all.size)
     }
 
     @Test
