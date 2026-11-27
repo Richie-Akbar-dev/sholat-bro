@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -128,6 +129,7 @@ class MubinOfflineSmokeTest {
         composeRule.onNodeWithTag("open_tasbih_focus").performClick()
         waitForTag("tasbih_current_count")
         composeRule.onNodeWithTag("tasbih_counter_tap").performClick()
+        waitForContentDescription("Hitungan tasbih 2")
         waitForLocalCondition("tasbih counter persistence") {
             TasbihStateStore.load(context).currentCount == 2
         }
@@ -216,6 +218,16 @@ class MubinOfflineSmokeTest {
             }
         } catch (failure: Throwable) {
             throw AssertionError("Timed out waiting for text: $text", failure)
+        }
+    }
+
+    private fun waitForContentDescription(description: String) {
+        try {
+            composeRule.waitUntil(timeoutMillis = UI_TIMEOUT_MS) {
+                composeRule.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
+            }
+        } catch (failure: Throwable) {
+            throw AssertionError("Timed out waiting for content description: $description", failure)
         }
     }
 

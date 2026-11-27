@@ -45,7 +45,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,7 +67,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.sholatapp.data.LatestMutationGate
 import com.sholatapp.data.TASBIH_TARGET_COUNT
 import com.sholatapp.data.TasbihLocalState
 import com.sholatapp.data.TasbihSegment
@@ -83,9 +81,6 @@ import com.sholatapp.data.tasbihSegmentStartCount
 import com.sholatapp.data.tasbihSegments
 import com.sholatapp.data.textFor
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.sin
@@ -106,8 +101,6 @@ private object TasbihMubinColors {
     val Dim = Color(0xFF8A9690)
 }
 
-private const val TASBIH_STATE_WRITE_KEY = "tasbih_state"
-
 /**
  * Dedicated local-first Tasbih workspace. It is intentionally separate from
  * the daily Dzikir list counter: 999-count Tasbih persists across navigation,
@@ -117,26 +110,22 @@ private const val TASBIH_STATE_WRITE_KEY = "tasbih_state"
 internal fun TasbihFocusScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var state by remember { mutableStateOf<TasbihLocalState?>(null) }
-    val persistenceScope = rememberCoroutineScope()
-    val writeGate = remember { LatestMutationGate() }
-    val writeMutex = remember { Mutex() }
 
     LaunchedEffect(context) {
         state = withContext(Dispatchers.IO) { TasbihStateStore.load(context) }
     }
 
+    // State is rendered optimistically on the main thread, then only the
+    // newest snapshot is persisted off-thread. A rapid tap cancels an older
+    // effect before it can replace the more recent local state.
+    LaunchedEffect(context, state) {
+        state?.let { snapshot ->
+            withContext(Dispatchers.IO) { TasbihStateStore.save(context, snapshot) }
+        }
+    }
+
     fun publish(next: TasbihLocalState) {
         state = next
-        val token = writeGate.issue(TASBIH_STATE_WRITE_KEY)
-        persistenceScope.launch {
-            withContext(Dispatchers.IO) {
-                writeMutex.withLock {
-                    if (writeGate.isCurrent(TASBIH_STATE_WRITE_KEY, token)) {
-                        TasbihStateStore.save(context, next)
-                    }
-                }
-            }
-        }
     }
 
     BackHandler(onBack = onBack)

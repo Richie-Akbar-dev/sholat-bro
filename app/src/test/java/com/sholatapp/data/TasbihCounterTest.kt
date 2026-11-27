@@ -44,7 +44,10 @@ class TasbihCounterTest {
     @Test
     fun `round completion follows each 33 count boundary`() {
         assertTrue(isTasbihRoundComplete(33))
-        assertTrue(isTasbihRoundComplete(999))
+        assertTrue(isTasbihRoundComplete(990))
+        // 999 is the counter cap, while the independent 33-count rhythm
+        // completes at 990 before its final partial cycle restarts at 1.
+        assertFalse(isTasbihRoundComplete(999))
         assertFalse(isTasbihRoundComplete(32))
         assertFalse(isTasbihRoundComplete(1))
         assertFalse(isTasbihRoundComplete(1_000))
