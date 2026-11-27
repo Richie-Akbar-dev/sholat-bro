@@ -17,7 +17,9 @@ import java.util.Calendar
 class AlarmScheduler(private val context: Context) {
 
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    private val prefs = PrayerLocationStore.preferences(context)
+    // First preference access happens from the IO scheduling paths, not while
+    // a ViewModel is being constructed on the main thread.
+    private val prefs by lazy { PrayerLocationStore.preferences(context) }
     private val prepMinutes = 20
 
     fun schedulePrayerAlarms(schedule: PrayerSchedule) {

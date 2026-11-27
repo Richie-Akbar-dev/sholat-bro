@@ -21,3 +21,6 @@ hilt_jvm*.txt
 # Python bytecode cache
 __pycache__/
 *.py[cod]
+
+# Local visual-review/reference captures are not production assets.
+/design-review/

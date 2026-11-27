@@ -2,6 +2,7 @@ package com.sholatapp.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.util.Calendar
 import java.util.TimeZone
 
 class TilawahDataTest {
@@ -42,6 +43,18 @@ class TilawahDataTest {
         assertEquals(2, portion[1].surahNumber)
         assertEquals(1, portion[1].ayahStart)
         assertEquals(2, portion[1].ayahEnd)
+    }
+
+    @Test
+    fun `scheduled tilawah wakes exactly at prayer timezone midnight`() {
+        val utc = TimeZone.getTimeZone("UTC")
+        val jakarta = TimeZone.getTimeZone("Asia/Jakarta")
+        val beforeMidnightWib = Calendar.getInstance(utc).apply {
+            clear()
+            set(2026, Calendar.OCTOBER, 6, 16, 59, 59)
+        }.timeInMillis
+
+        assertEquals(1_000L, TilawahData.millisUntilNextMidnight(jakarta, beforeMidnightWib))
     }
 
     @Test

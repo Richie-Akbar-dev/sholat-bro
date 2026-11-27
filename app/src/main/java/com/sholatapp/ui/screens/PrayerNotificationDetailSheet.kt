@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -163,8 +164,10 @@ internal fun PrayerNotificationDetailSheet(
 
     LaunchedEffect(timeZoneId) {
         while (true) {
-            nowMillis = System.currentTimeMillis()
-            delay(1_000)
+            val currentMillis = System.currentTimeMillis()
+            nowMillis = currentMillis
+            val nextSecondMillis = (currentMillis / 1_000L + 1L) * 1_000L
+            delay((nextSecondMillis - currentMillis).coerceAtLeast(1L))
         }
     }
 
@@ -187,6 +190,7 @@ internal fun PrayerNotificationDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .testTag("prayer_notification_detail_sheet")
                 .verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, top = 5.dp, end = 16.dp, bottom = 30.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -308,7 +312,7 @@ private fun PrayerNotificationSheetHero(
             )
             Spacer(modifier = Modifier.width(5.dp))
             Text(
-                text = "Masjid terdekat · $mosqueName",
+                text = "Masjid/area lokal · $mosqueName",
                 style = MaterialTheme.typography.bodySmall,
                 color = PrayerNotificationMubinColors.TextSecondary,
                 maxLines = 2,
@@ -345,6 +349,7 @@ private fun PrayerMotivationCard(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .testTag("open_mutabaah_journal")
                     .clip(RoundedCornerShape(16.dp))
                     .clickable(onClick = onOpenJournal),
                 color = PrayerNotificationMubinColors.CardSoft,

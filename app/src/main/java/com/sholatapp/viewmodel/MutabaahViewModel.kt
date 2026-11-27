@@ -36,14 +36,7 @@ data class MutabaahUiState(
  */
 class MutabaahViewModel(application: Application) : AndroidViewModel(application) {
     private val context = application.applicationContext
-    private val observedPreferences = listOf(
-        context.getSharedPreferences("mutabaah_prefs", android.content.Context.MODE_PRIVATE),
-        context.getSharedPreferences("sholat_checklist", android.content.Context.MODE_PRIVATE),
-        context.getSharedPreferences("dzikir_prefs", android.content.Context.MODE_PRIVATE),
-        context.getSharedPreferences("tilawah_prefs", android.content.Context.MODE_PRIVATE),
-        // A location/timezone change can move the active local worship date.
-        PrayerLocationStore.preferences(context)
-    )
+    private var observedPreferences: List<SharedPreferences> = emptyList()
     private val progressListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         loadToday()
     }
@@ -52,8 +45,23 @@ class MutabaahViewModel(application: Application) : AndroidViewModel(application
     private val latestLoadToken = AtomicLong(0L)
 
     init {
-        observedPreferences.forEach { it.registerOnSharedPreferenceChangeListener(progressListener) }
-        loadToday()
+        // Register local-store observers only after their backing preference
+        // files have been opened on IO. The live state itself still loads
+        // through [loadToday]'s dedicated background snapshot.
+        viewModelScope.launch {
+            observedPreferences = withContext(Dispatchers.IO) {
+                listOf(
+                    context.getSharedPreferences("mutabaah_prefs", android.content.Context.MODE_PRIVATE),
+                    context.getSharedPreferences("sholat_checklist", android.content.Context.MODE_PRIVATE),
+                    context.getSharedPreferences("dzikir_prefs", android.content.Context.MODE_PRIVATE),
+                    context.getSharedPreferences("tilawah_prefs", android.content.Context.MODE_PRIVATE),
+                    // A location/timezone change can move the active local worship date.
+                    PrayerLocationStore.preferences(context)
+                )
+            }
+            observedPreferences.forEach { it.registerOnSharedPreferenceChangeListener(progressListener) }
+            loadToday()
+        }
         observeLocalDateRollover()
     }
 
@@ -107,7 +115,13 @@ class MutabaahViewModel(application: Application) : AndroidViewModel(application
                 WorshipActivityStore.currentDateKey(context)
             }
             while (true) {
-                delay(60_000)
+                // Sleep to the actual prayer-location midnight instead of
+                // polling every minute, then give Calendar one tiny scheduling
+                // margin to enter the new local date key.
+                val untilMidnight = withContext(Dispatchers.IO) {
+                    WorshipActivityStore.millisUntilNextLocalMidnight(context)
+                }
+                delay(untilMidnight + 25L)
                 val nextDate = withContext(Dispatchers.IO) {
                     WorshipActivityStore.currentDateKey(context)
                 }

@@ -33,15 +33,7 @@ class DzikirWidgetReceiver : AppWidgetProvider() {
                 // The selected local list is deliberately redrawn at every
                 // date/time boundary as a fallback to the app's midnight
                 // scheduler, including after a launcher or system restart.
-                val pendingResult = goAsync()
-                val appContext = context.applicationContext
-                CoroutineScope(Dispatchers.IO).launch {
-                    try {
-                        updateAllWidgets(appContext)
-                    } finally {
-                        pendingResult.finish()
-                    }
-                }
+                refreshAsync(context)
                 return
             }
         }
@@ -54,12 +46,26 @@ class DzikirWidgetReceiver : AppWidgetProvider() {
         appWidgetIds: IntArray
     ) {
         super.onUpdate(context, appWidgetManager, appWidgetIds)
-        appWidgetIds.forEach { widgetId -> updateWidget(context, appWidgetManager, widgetId) }
+        // RemoteViews construction and preference reads must not use the
+        // receiver main thread supplied by a launcher placement/update.
+        refreshAsync(context)
     }
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
-        updateAllWidgets(context)
+        refreshAsync(context)
+    }
+
+    private fun refreshAsync(context: Context) {
+        val pendingResult = goAsync()
+        val appContext = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                updateAllWidgets(appContext)
+            } finally {
+                pendingResult.finish()
+            }
+        }
     }
 
     companion object {

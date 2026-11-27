@@ -55,6 +55,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +69,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -75,7 +79,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sholatapp.data.DzikirData
+import com.sholatapp.data.DzikirProgressStore
 import com.sholatapp.data.DzikirWidgetSelectionStore
+import com.sholatapp.data.calculateDzikirDailyProgress
+import com.sholatapp.data.dzikirDailyProgressLabel
 import com.sholatapp.model.DzikirCategory
 import com.sholatapp.model.DzikirItem
 import com.sholatapp.model.PrayerSchedule
@@ -85,6 +92,8 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private object DzikirMubinColors {
@@ -120,16 +129,20 @@ fun DzikirScreen(
     onDoaClick: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val preferences = remember(context) {
-        context.getSharedPreferences("dzikir_prefs", Context.MODE_PRIVATE)
-    }
     val allDzikir = remember { DzikirData.getAllDzikir() }
     var selectedCategory by remember { mutableStateOf(DzikirCategory.PAGI) }
     var focusedItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showTasbihFocus by rememberSaveable { mutableStateOf(false) }
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showWidgetPicker by rememberSaveable { mutableStateOf(false) }
     var selectedWidgetIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val widgetSelectionScope = rememberCoroutineScope()
+    val storageScope = rememberCoroutineScope()
+    val progressWriteMutex = remember { Mutex() }
+    val progressMap = remember { mutableStateMapOf<String, Int>() }
+    var progressMutationVersion by remember { mutableIntStateOf(0) }
+    // Older queued writes for a single counter are invalidated by a newer tap,
+    // while the mutex still preserves a simple serialized preference path.
+    var progressWriteVersions by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
 
     // Selection data can include all 22 locally bundled entries. Read it away
     // from the UI thread, then keep the visual count statefully in sync.
@@ -139,38 +152,47 @@ fun DzikirScreen(
         }
     }
 
-    // Keep the active post-prayer slot aligned with the schedule without a
-    // network request, alarm, or screen relaunch.
-    LaunchedEffect(Unit) {
+    // Advance precisely just after each minute boundary. Prayer times are
+    // minute-aligned, so the daily key and the Setelah Sholat slot switch at
+    // local 00:00 / prayer time rather than up to thirty seconds later.
+    LaunchedEffect(prayerSchedule?.timeZoneId) {
         while (true) {
-            delay(30_000)
-            nowMillis = System.currentTimeMillis()
+            val currentMillis = System.currentTimeMillis()
+            nowMillis = currentMillis
+            val nextMinuteMillis = (currentMillis / 60_000L + 1L) * 60_000L
+            delay((nextMinuteMillis - currentMillis + 25L).coerceAtLeast(25L))
         }
     }
 
     val todayKey = remember(nowMillis, prayerSchedule?.timeZoneId) {
         dzikirDateKey(prayerSchedule, nowMillis)
     }
-    val afterPrayerWindow = remember(prayerSchedule, nowMillis / 30_000L) {
+    val afterPrayerWindow = remember(prayerSchedule, nowMillis / 60_000L) {
         resolveDzikirPrayerWindow(prayerSchedule, nowMillis)
     }
 
-    fun storageKey(item: DzikirItem): String = when (item.category) {
-        DzikirCategory.SETELAH_SHOLAT -> "after_prayer_${afterPrayerWindow.key}_${item.id}"
-        else -> "${todayKey}_${item.id}"
-    }
-
-    val progressMap = remember(todayKey, afterPrayerWindow.key) {
-        mutableStateMapOf<String, Int>().apply {
-            allDzikir.forEach { item ->
-                this[item.id] = preferences.getInt(storageKey(item), 0)
-            }
+    // Reading every stored counter is local I/O. Keep it out of composition,
+    // and do not let a late read overwrite a tap made while it was in flight.
+    LaunchedEffect(todayKey, afterPrayerWindow.key) {
+        progressMap.clear()
+        val loadVersion = progressMutationVersion
+        val persistedCounts = withContext(Dispatchers.IO) {
+            DzikirProgressStore.loadCounts(
+                context = context,
+                items = allDzikir,
+                dailyDateKey = todayKey,
+                afterPrayerWindowKey = afterPrayerWindow.key
+            )
+        }
+        if (loadVersion == progressMutationVersion) {
+            progressMap.putAll(persistedCounts)
         }
     }
 
-    val totalCompleted = allDzikir.count { item ->
-        (progressMap[item.id] ?: 0) >= item.targetCount
-    }
+    // This summary is calculated from the same in-memory local cache the cards
+    // use. A +1 therefore changes the displayed daily percentage immediately,
+    // even before that item's individual target is complete.
+    val dailyProgress = calculateDzikirDailyProgress(allDzikir, progressMap)
     val filteredItems = allDzikir.filter { it.category == selectedCategory }
     val completedInCategory = filteredItems.count { item ->
         (progressMap[item.id] ?: 0) >= item.targetCount
@@ -178,45 +200,77 @@ fun DzikirScreen(
     val focusedItem = allDzikir.firstOrNull { it.id == focusedItemId }
 
     fun updateCount(item: DzikirItem, count: Int) {
-        progressMap[item.id] = count.coerceAtLeast(0)
-        preferences.edit().putInt(storageKey(item), count.coerceAtLeast(0)).apply()
+        val safeCount = count.coerceAtLeast(0)
+        val key = DzikirProgressStore.storageKey(
+            item = item,
+            dailyDateKey = todayKey,
+            afterPrayerWindowKey = afterPrayerWindow.key
+        )
+        progressMutationVersion++
+        val writeVersion = (progressWriteVersions[key] ?: 0) + 1
+        progressWriteVersions = progressWriteVersions + (key to writeVersion)
+        // Local UI responds on this frame; persistence follows serially on IO.
+        // A later +1 for this same counter invalidates any queued stale value.
+        progressMap[item.id] = safeCount
+        storageScope.launch {
+            withContext(Dispatchers.IO) {
+                progressWriteMutex.withLock {
+                    if (progressWriteVersions[key] == writeVersion) {
+                        DzikirProgressStore.saveCount(context, key, safeCount)
+                    }
+                }
+            }
+        }
     }
 
-    DzikirScreenContent(
-        selectedCategory = selectedCategory,
-        filteredItems = filteredItems,
-        totalItemCount = allDzikir.size,
-        totalCompleted = totalCompleted,
-        completedInCategory = completedInCategory,
-        selectedWidgetCount = selectedWidgetIds.size,
-        afterPrayerWindow = afterPrayerWindow,
-        focusedItem = focusedItem,
-        countFor = { item -> progressMap[item.id] ?: 0 },
-        onCategorySelected = { category ->
-            selectedCategory = category
-            focusedItemId = null
-        },
-        onOpenItem = { item -> focusedItemId = item.id },
-        onCloseFocus = { focusedItemId = null },
-        onCount = { item ->
-            val currentCount = progressMap[item.id] ?: 0
-            if (currentCount < item.targetCount) {
-                updateCount(item, currentCount + 1)
-                triggerDzikirHaptic(context)
-            }
-        },
-        onResetCount = { item -> updateCount(item, 0) },
-        onNextItem = { item ->
-            val currentIndex = filteredItems.indexOfFirst { it.id == item.id }
-            if (filteredItems.isNotEmpty()) {
-                focusedItemId = filteredItems[(currentIndex + 1).floorMod(filteredItems.size)].id
-            }
-        },
-        onPulseHaptic = { triggerDzikirHaptic(context) },
-        onChooseWidget = { showWidgetPicker = true },
-        onQuranClick = onQuranClick,
-        onDoaClick = onDoaClick
-    )
+    if (showTasbihFocus) {
+        // Tasbih owns a separate persistent 999-count state. Keep it outside
+        // the stateless daily-Dzikir content surface so previews and the
+        // prayer-window scoped counter cannot accidentally share it.
+        TasbihFocusScreen(onBack = { showTasbihFocus = false })
+    } else {
+        DzikirScreenContent(
+            selectedCategory = selectedCategory,
+            filteredItems = filteredItems,
+            totalItemCount = dailyProgress.totalItems,
+            totalCompleted = dailyProgress.completedItems,
+            dailyCompletedRepetitions = dailyProgress.completedRepetitions,
+            dailyTargetRepetitions = dailyProgress.targetRepetitions,
+            completedInCategory = completedInCategory,
+            selectedWidgetCount = selectedWidgetIds.size,
+            afterPrayerWindow = afterPrayerWindow,
+            focusedItem = focusedItem,
+            countFor = { item -> progressMap[item.id] ?: 0 },
+            onCategorySelected = { category ->
+                selectedCategory = category
+                focusedItemId = null
+            },
+            onOpenItem = { item -> focusedItemId = item.id },
+            onCloseFocus = { focusedItemId = null },
+            onOpenTasbihFocus = {
+                focusedItemId = null
+                showTasbihFocus = true
+            },
+            onCount = { item ->
+                val currentCount = progressMap[item.id] ?: 0
+                if (currentCount < item.targetCount) {
+                    updateCount(item, currentCount + 1)
+                    triggerDzikirHaptic(context)
+                }
+            },
+            onResetCount = { item -> updateCount(item, 0) },
+            onNextItem = { item ->
+                val currentIndex = filteredItems.indexOfFirst { it.id == item.id }
+                if (filteredItems.isNotEmpty()) {
+                    focusedItemId = filteredItems[(currentIndex + 1).floorMod(filteredItems.size)].id
+                }
+            },
+            onPulseHaptic = { triggerDzikirHaptic(context) },
+            onChooseWidget = { showWidgetPicker = true },
+            onQuranClick = onQuranClick,
+            onDoaClick = onDoaClick
+        )
+    }
 
     if (showWidgetPicker) {
         DzikirWidgetPickerDialog(
@@ -226,7 +280,7 @@ fun DzikirScreen(
             onSave = { updatedIds ->
                 selectedWidgetIds = updatedIds
                 showWidgetPicker = false
-                widgetSelectionScope.launch {
+                storageScope.launch {
                     withContext(Dispatchers.IO) {
                         DzikirWidgetSelectionStore.saveSelection(context, updatedIds)
                         DzikirWidgetReceiver.updateAllWidgets(context)
@@ -248,6 +302,8 @@ internal fun DzikirScreenContent(
     filteredItems: List<DzikirItem>,
     totalItemCount: Int,
     totalCompleted: Int,
+    dailyCompletedRepetitions: Int,
+    dailyTargetRepetitions: Int,
     completedInCategory: Int,
     selectedWidgetCount: Int,
     afterPrayerWindow: DzikirPrayerWindow,
@@ -256,6 +312,7 @@ internal fun DzikirScreenContent(
     onCategorySelected: (DzikirCategory) -> Unit,
     onOpenItem: (DzikirItem) -> Unit,
     onCloseFocus: () -> Unit,
+    onOpenTasbihFocus: () -> Unit = {},
     onCount: (DzikirItem) -> Unit,
     onResetCount: (DzikirItem) -> Unit,
     onNextItem: (DzikirItem) -> Unit,
@@ -272,12 +329,15 @@ internal fun DzikirScreenContent(
             filteredItems = filteredItems,
             totalItemCount = totalItemCount,
             totalCompleted = totalCompleted,
+            dailyCompletedRepetitions = dailyCompletedRepetitions,
+            dailyTargetRepetitions = dailyTargetRepetitions,
             completedInCategory = completedInCategory,
             selectedWidgetCount = selectedWidgetCount,
             afterPrayerWindow = afterPrayerWindow,
             countFor = countFor,
             onCategorySelected = onCategorySelected,
             onOpenItem = onOpenItem,
+            onOpenTasbihFocus = onOpenTasbihFocus,
             onChooseWidget = onChooseWidget,
             onQuranClick = onQuranClick,
             onDoaClick = onDoaClick
@@ -304,17 +364,22 @@ private fun DzikirListContent(
     filteredItems: List<DzikirItem>,
     totalItemCount: Int,
     totalCompleted: Int,
+    dailyCompletedRepetitions: Int,
+    dailyTargetRepetitions: Int,
     completedInCategory: Int,
     selectedWidgetCount: Int,
     afterPrayerWindow: DzikirPrayerWindow,
     countFor: (DzikirItem) -> Int,
     onCategorySelected: (DzikirCategory) -> Unit,
     onOpenItem: (DzikirItem) -> Unit,
+    onOpenTasbihFocus: () -> Unit,
     onChooseWidget: () -> Unit,
     onQuranClick: () -> Unit,
     onDoaClick: () -> Unit
 ) {
-    val dailyProgress = if (totalItemCount == 0) 0f else totalCompleted.toFloat() / totalItemCount
+    val dailyProgress = if (dailyTargetRepetitions == 0) 0f else {
+        dailyCompletedRepetitions.toFloat() / dailyTargetRepetitions.toFloat()
+    }
 
     Column(
         modifier = Modifier
@@ -325,6 +390,7 @@ private fun DzikirListContent(
             selectedCategory = selectedCategory,
             selectedWidgetCount = selectedWidgetCount,
             onCategorySelected = onCategorySelected,
+            onOpenTasbihFocus = onOpenTasbihFocus,
             onChooseWidget = onChooseWidget,
             onQuranClick = onQuranClick,
             onDoaClick = onDoaClick
@@ -339,6 +405,8 @@ private fun DzikirListContent(
                 DzikirProgressCard(
                     completed = totalCompleted,
                     total = totalItemCount,
+                    completedRepetitions = dailyCompletedRepetitions,
+                    targetRepetitions = dailyTargetRepetitions,
                     progress = dailyProgress
                 )
             }
@@ -373,6 +441,7 @@ private fun DzikirListHero(
     selectedCategory: DzikirCategory,
     selectedWidgetCount: Int,
     onCategorySelected: (DzikirCategory) -> Unit,
+    onOpenTasbihFocus: () -> Unit,
     onChooseWidget: () -> Unit,
     onQuranClick: () -> Unit,
     onDoaClick: () -> Unit
@@ -487,6 +556,51 @@ private fun DzikirListHero(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .testTag("open_tasbih_focus")
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(onClick = onOpenTasbihFocus),
+                color = DzikirMubinColors.Gold.copy(alpha = 0.18f),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, DzikirMubinColors.Gold.copy(alpha = 0.48f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.TouchApp,
+                        contentDescription = null,
+                        tint = DzikirMubinColors.Gold,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(9.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Tasbih Fokus",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "999 hitungan · manik interaktif · tersimpan lokal",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DzikirMubinColors.HeroTextMuted
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = "Buka Tasbih Fokus",
+                        tint = DzikirMubinColors.Gold,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("choose_dzikir_widget")
                     .clip(RoundedCornerShape(16.dp))
                     .clickable(onClick = onChooseWidget),
                 color = Color.White.copy(alpha = 0.12f),
@@ -583,6 +697,9 @@ private fun DzikirWidgetPickerDialog(
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .semantics {
+                                            contentDescription = "Pilih ${item.latin} untuk Widget (${category.displayName})"
+                                        }
                                         .clip(RoundedCornerShape(14.dp))
                                         .clickable {
                                             workingSelection = if (checked) {
@@ -603,6 +720,7 @@ private fun DzikirWidgetPickerDialog(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Checkbox(
+                                            modifier = Modifier.testTag("widget_selection_${item.id}"),
                                             checked = checked,
                                             onCheckedChange = { isChecked ->
                                                 workingSelection = if (isChecked) {
@@ -703,6 +821,8 @@ private fun DzikirCategoryChip(
 private fun DzikirProgressCard(
     completed: Int,
     total: Int,
+    completedRepetitions: Int,
+    targetRepetitions: Int,
     progress: Float
 ) {
     val encouragement = when {
@@ -745,19 +865,19 @@ private fun DzikirProgressCard(
                     letterSpacing = 0.55.sp
                 )
                 Text(
-                    text = "$completed dari $total Zikir Terselesaikan",
+                    text = "$completedRepetitions dari $targetRepetitions bacaan",
                     style = MaterialTheme.typography.titleSmall,
                     color = DzikirMubinColors.TextPrimary,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = encouragement,
+                    text = "$completed dari $total zikir tuntas · $encouragement",
                     style = MaterialTheme.typography.bodySmall,
                     color = DzikirMubinColors.TextSecondary
                 )
             }
             Text(
-                text = "${(progress.coerceIn(0f, 1f) * 100).toInt()}%",
+                text = dzikirDailyProgressLabel(progress),
                 style = MaterialTheme.typography.titleSmall,
                 color = DzikirMubinColors.Hero,
                 fontWeight = FontWeight.Bold
@@ -853,6 +973,7 @@ private fun DzikirListCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .testTag("dzikir_card_${item.id}")
             .clip(RoundedCornerShape(17.dp))
             .clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = DzikirMubinColors.Card),
@@ -1310,6 +1431,7 @@ private fun DzikirFocusCounter(
             Surface(
                 modifier = Modifier
                     .size(172.dp)
+                    .testTag("dzikir_counter_tap")
                     .clip(CircleShape)
                     .clickable(enabled = !completed, onClick = onCount),
                 color = DzikirMubinColors.Card,

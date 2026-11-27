@@ -41,16 +41,24 @@ class PrayerCountdownWidgetReceiver : AppWidgetProvider() {
         appWidgetIds: IntArray
     ) {
         super.onUpdate(context, appWidgetManager, appWidgetIds)
-        updateAllWidgets(context)
+        refreshAsync(context)
     }
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
-        updateAllWidgets(context)
+        refreshAsync(context)
     }
 
     override fun onDisabled(context: Context) {
-        cancelRefresh(context)
+        val pendingResult = goAsync()
+        val appContext = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                cancelRefresh(appContext)
+            } finally {
+                pendingResult.finish()
+            }
+        }
         super.onDisabled(context)
     }
 
@@ -62,19 +70,23 @@ class PrayerCountdownWidgetReceiver : AppWidgetProvider() {
             Intent.ACTION_DATE_CHANGED -> {
                 // Schedule calculation and bitmap drawing are local but not
                 // main-thread work for a BroadcastReceiver.
-                val pendingResult = goAsync()
-                val appContext = context.applicationContext
-                CoroutineScope(Dispatchers.IO).launch {
-                    try {
-                        updateAllWidgets(appContext)
-                    } finally {
-                        pendingResult.finish()
-                    }
-                }
+                refreshAsync(context)
                 return
             }
         }
         super.onReceive(context, intent)
+    }
+
+    private fun refreshAsync(context: Context) {
+        val pendingResult = goAsync()
+        val appContext = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                updateAllWidgets(appContext)
+            } finally {
+                pendingResult.finish()
+            }
+        }
     }
 
     companion object {

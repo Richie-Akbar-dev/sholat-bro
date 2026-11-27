@@ -1,6 +1,5 @@
 package com.sholatapp.ui.screens
 
-import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -49,9 +48,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,9 +70,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sholatapp.R
 import com.sholatapp.data.DoaData
+import com.sholatapp.data.DoaFavoriteStore
 import com.sholatapp.model.DoaCategory
 import com.sholatapp.model.DoaItem
 import com.sholatapp.ui.theme.MubinColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 private object DoaMubinColors {
     val Canvas = MubinColors.WarmOffWhite
@@ -99,21 +106,28 @@ private object DoaMubinColors {
 @Composable
 fun DoaScreen(onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
-    val preferences = remember(context) {
-        context.getSharedPreferences("doa_favorites", Context.MODE_PRIVATE)
-    }
     var selectedCategory by remember { mutableStateOf<DoaCategory?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     val allDoa = remember { DoaData.getAllDoa() }
+    val persistenceScope = rememberCoroutineScope()
+    val favoriteWriteMutex = remember { Mutex() }
+    var favoriteIds by remember(context) { mutableStateOf<Set<String>>(emptySet()) }
+    // If a user taps a heart before the initial background read finishes, keep
+    // that gesture authoritative while merging the rest of the saved favorites.
+    var favoriteOverrides by remember(context) { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    var favoriteMutationVersions by remember(context) { mutableStateOf<Map<String, Long>>(emptyMap()) }
 
-    // Favorite status is Compose state so each local preference mutation is
-    // reflected immediately and persists on the next launch.
-    var favoriteIds by remember {
-        mutableStateOf(
-            allDoa.mapNotNull { item ->
-                item.id.takeIf { preferences.getBoolean("fav_$it", false) }
-            }.toSet()
-        )
+    // Favorite status remains visible Compose state, while every preference
+    // read runs off the UI dispatcher.
+    LaunchedEffect(context, allDoa) {
+        val persistedIds = withContext(Dispatchers.IO) {
+            DoaFavoriteStore.loadFavoriteIds(context, allDoa)
+        }
+        favoriteIds = persistedIds.toMutableSet().apply {
+            favoriteOverrides.forEach { (id, isFavorite) ->
+                if (isFavorite) add(id) else remove(id)
+            }
+        }
     }
 
     val filteredDoa = remember(selectedCategory, searchQuery, favoriteIds) {
@@ -138,8 +152,21 @@ fun DoaScreen(onBack: (() -> Unit)? = null) {
         onClearSearch = { searchQuery = "" },
         onToggleFavorite = { item ->
             val isFavorite = item.id !in favoriteIds
-            preferences.edit().putBoolean("fav_${item.id}", isFavorite).apply()
+            // Update the heart on this frame; the local preference mutation is
+            // serialized on IO so rapid taps retain their final visible state.
             favoriteIds = if (isFavorite) favoriteIds + item.id else favoriteIds - item.id
+            favoriteOverrides = favoriteOverrides + (item.id to isFavorite)
+            val mutationVersion = (favoriteMutationVersions[item.id] ?: 0L) + 1L
+            favoriteMutationVersions = favoriteMutationVersions + (item.id to mutationVersion)
+            persistenceScope.launch {
+                withContext(Dispatchers.IO) {
+                    favoriteWriteMutex.withLock {
+                        if (favoriteMutationVersions[item.id] == mutationVersion) {
+                            DoaFavoriteStore.saveFavorite(context, item.id, isFavorite)
+                        }
+                    }
+                }
+            }
         }
     )
 }

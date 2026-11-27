@@ -13,14 +13,21 @@ import com.sholatapp.widget.PrayerWidgetReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicInteger
 
 /** Handles prayer/preparation alarms and the app-owned temporary DND session. */
 class PrayerAlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (ACTION_DISABLE_DND == intent.action) {
-            DndHelper.restoreDndIfOwned(context)
+            val pendingResult = goAsync()
+            val appContext = context.applicationContext
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    DndHelper.restoreDndIfOwned(appContext)
+                } finally {
+                    pendingResult.finish()
+                }
+            }
             return
         }
 
@@ -29,63 +36,54 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         val isPrep = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_PREP, false)
         val notificationId = getNotificationId(prayerName, isPrep)
 
-        val notificationHelper = NotificationHelper(context)
-        notificationHelper.createNotificationChannel()
-
-        // Archive JSON and redraw the Widget away from the receiver main
-        // thread. Keep this broadcast alive until every local follow-up task
-        // completes so a process reclaim cannot drop either path just after a
-        // precise alarm fires in the background or while idle.
+        // Notification creation, history archiving, widget redraw, local
+        // Azan lookup, and DND preference access all use local services/files.
+        // Keep the receiver alive while doing them outside its main-thread path.
         val pendingResult = goAsync()
-        val remainingTasks = AtomicInteger(if (isPrep) 1 else 2)
-        val finishTask = {
-            if (remainingTasks.decrementAndGet() == 0) pendingResult.finish()
-        }
-
-        try {
-            if (isPrep) {
-                notificationHelper.showPrepNotification(
-                    prayerName = prayerName,
-                    prayerTime = prayerTime,
-                    notificationId = notificationId,
-                    onHistoryArchived = finishTask
-                )
-                return
-            }
-
-            notificationHelper.showPrayerNotification(
-                prayerName = prayerName,
-                prayerTime = prayerTime,
-                notificationId = notificationId,
-                onHistoryArchived = finishTask
-            )
-        } catch (error: Throwable) {
-            pendingResult.finish()
-            throw error
-        }
-
-        // Make the newly due prayer actionable immediately rather than waiting
-        // for the Widget's 15-minute periodic refresh.
         val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                val notificationHelper = NotificationHelper(appContext)
+                notificationHelper.createNotificationChannel()
+                val historyArchived: () -> Unit = {}
+                if (isPrep) {
+                    notificationHelper.showPrepNotification(
+                        prayerName = prayerName,
+                        prayerTime = prayerTime,
+                        notificationId = notificationId,
+                        onHistoryArchived = historyArchived,
+                        archiveOnCallingThread = true
+                    )
+                    return@launch
+                }
+
+                notificationHelper.showPrayerNotification(
+                    prayerName = prayerName,
+                    prayerTime = prayerTime,
+                    notificationId = notificationId,
+                    onHistoryArchived = historyArchived,
+                    archiveOnCallingThread = true
+                )
+
+                // Make the newly due prayer actionable immediately rather than
+                // waiting for the Widget's 15-minute periodic refresh.
                 PrayerWidgetReceiver.updateAllWidgets(appContext)
+
+                // Foreground playback is resilient when this receiver finishes.
+                // A direct-player fallback remains for devices that reject a
+                // background foreground-service start.
+                if (AzanPlayer(appContext).isAzanAvailable()) {
+                    runCatching { AzanPlaybackService.start(appContext) }
+                        .onFailure { AzanPlayer(appContext).playAzan() }
+                }
+
+                val prefs = appContext.getSharedPreferences("sholat_prefs", Context.MODE_PRIVATE)
+                if (prefs.getBoolean("dnd_enabled", false) && DndHelper.enableDnd(appContext)) {
+                    scheduleDndDisable(appContext)
+                }
             } finally {
-                finishTask()
+                pendingResult.finish()
             }
-        }
-
-        // Foreground playback is resilient when this receiver finishes. Keep a
-        // small direct-player fallback for devices that reject a background FGS
-        // start under their own power-management policy.
-        if (AzanPlayer(context).isAzanAvailable()) {
-            runCatching { AzanPlaybackService.start(context) }
-                .onFailure { AzanPlayer(context).playAzan() }
-        }
-
-        val prefs = context.getSharedPreferences("sholat_prefs", Context.MODE_PRIVATE)
-        if (prefs.getBoolean("dnd_enabled", false) && DndHelper.enableDnd(context)) {
-            scheduleDndDisable(context)
         }
     }
 

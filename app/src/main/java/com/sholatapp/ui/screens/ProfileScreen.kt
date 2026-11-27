@@ -141,12 +141,25 @@ internal fun ProfileScreenContent(
                     label = "Puasa tercatat",
                     accent = ProfileMubinColors.Gold
                 )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 ProfileMetricCard(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Default.CheckCircle,
                     value = summary?.mutabaahStreak?.toString() ?: "—",
-                    label = "Streak hari",
+                    label = "Streak Mutaba’ah",
                     accent = ProfileMubinColors.HeroMuted
+                )
+                ProfileMetricCard(
+                    modifier = Modifier.weight(1f),
+                    icon = Icons.Default.MenuBook,
+                    value = summary?.tilawahStreak?.toString() ?: "—",
+                    label = "Streak Tilawah",
+                    accent = ProfileMubinColors.Gold
                 )
             }
 

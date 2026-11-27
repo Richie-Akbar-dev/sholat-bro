@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -71,6 +72,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -166,6 +168,8 @@ fun SettingsScreen(
     onTimeZoneChange: (String?) -> Unit,
     userName: String = "",
     context: Context? = null,
+    /** Increments after the local picker confirms a new bundled Azan. */
+    azanSelectionRevision: Int = 0,
     onResetDzikir: (() -> Unit)? = null,
     onChangeAzan: (() -> Unit)? = null,
     onCalculationMethodChange: (PrayerCalculationMethod) -> Unit = {},
@@ -188,10 +192,17 @@ fun SettingsScreen(
         storageSummary = snapshot.first
         nearestMosqueName = snapshot.second
     }
-    val azanPlayer = remember(context) { context?.let { AzanPlayer(it) } }
-    val selectedAzan = azanPlayer?.getSelectedAzanOption()
-    val azanSummary = selectedAzan?.let {
-        SettingsAzanSummary(name = it.name, description = it.description)
+    var azanSummary by remember(context) { mutableStateOf<SettingsAzanSummary?>(null) }
+    // The bundled audio metadata is static, but the selected ID is persisted.
+    // Read it independently on IO whenever the picker confirms a new choice.
+    LaunchedEffect(context, azanSelectionRevision) {
+        azanSummary = context?.let { localContext ->
+            withContext(Dispatchers.IO) {
+                AzanPlayer(localContext).getSelectedAzanOption().let { option ->
+                    SettingsAzanSummary(name = option.name, description = option.description)
+                }
+            }
+        }
     }
 
     var khatamProgress by remember(context) { mutableStateOf<TilawahProgressInfo?>(null) }
@@ -343,6 +354,7 @@ internal fun SettingsScreenContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .imePadding()
             .background(SettingsMubinColors.Canvas)
             .verticalScroll(rememberScrollState())
     ) {
@@ -547,6 +559,7 @@ private fun SettingsIdentityCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .testTag("local_profile")
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
         color = SettingsMubinColors.Card,
@@ -1014,6 +1027,7 @@ private fun CalculationMethodCard(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
+                .testTag("calculation_method")
                 .clip(RoundedCornerShape(24.dp))
                 .clickable { expanded = true },
             shape = RoundedCornerShape(24.dp),
@@ -1185,7 +1199,9 @@ private fun NearestMosqueCard(
                 onValueChange = { draftName = it.take(96) },
                 label = { Text("Nama masjid terdekat") },
                 placeholder = { Text("Contoh: Masjid Al-Ikhlas") },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("nearest_mosque_name"),
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = SettingsMubinColors.Hero,
@@ -1203,6 +1219,7 @@ private fun NearestMosqueCard(
             Surface(
                 modifier = Modifier
                     .align(Alignment.End)
+                    .testTag("save_nearest_mosque")
                     .clip(RoundedCornerShape(11.dp))
                     .clickable { onSave(draftName) },
                 color = SettingsMubinColors.Hero,

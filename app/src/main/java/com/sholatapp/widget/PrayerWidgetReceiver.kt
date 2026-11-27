@@ -13,10 +13,8 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.view.View
 import android.widget.RemoteViews
-import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -56,10 +54,6 @@ class PrayerWidgetUpdateWorker(
         fun enqueue(context: Context) {
             val request = PeriodicWorkRequestBuilder<PrayerWidgetUpdateWorker>(
                 15, TimeUnit.MINUTES
-            ).setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.NOT_REQUIRED)
-                    .build()
             ).build()
 
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
@@ -81,15 +75,7 @@ class PrayerWidgetReceiver : AppWidgetProvider() {
             Intent.ACTION_DATE_CHANGED -> {
                 // Rebuilding a schedule and drawing the clock bitmap can be
                 // more expensive than a broadcast's main-thread allowance.
-                val pendingResult = goAsync()
-                val appContext = context.applicationContext
-                CoroutineScope(Dispatchers.IO).launch {
-                    try {
-                        updateAllWidgets(appContext)
-                    } finally {
-                        pendingResult.finish()
-                    }
-                }
+                refreshAsync(context)
                 return
             }
         }
@@ -102,23 +88,42 @@ class PrayerWidgetReceiver : AppWidgetProvider() {
         appWidgetIds: IntArray
     ) {
         super.onUpdate(context, appWidgetManager, appWidgetIds)
-        PrayerWidgetUpdateWorker.enqueue(context)
-        appWidgetIds.forEach { updateWidget(context, appWidgetManager, it) }
-        // Keep the independent 2x2 countdown provider in sync when Widget 1
-        // receives a launcher-driven update (for example after placement).
-        PrayerCountdownWidgetReceiver.updateAllWidgets(context)
+        // A launcher invokes this on a receiver main thread. Preferences,
+        // schedule calculation, Bitmap drawing, and WorkManager setup all
+        // belong to the local IO lane instead.
+        refreshAsync(context, enqueuePeriodicWorker = true)
     }
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
-        PrayerWidgetUpdateWorker.enqueue(context)
-        PrayerCountdownWidgetReceiver.updateAllWidgets(context)
+        refreshAsync(context, enqueuePeriodicWorker = true)
+    }
+
+    private fun refreshAsync(context: Context, enqueuePeriodicWorker: Boolean = false) {
+        val pendingResult = goAsync()
+        val appContext = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                if (enqueuePeriodicWorker) PrayerWidgetUpdateWorker.enqueue(appContext)
+                updateAllWidgets(appContext)
+            } finally {
+                pendingResult.finish()
+            }
+        }
     }
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        WorkManager.getInstance(context)
-            .cancelUniqueWork(PrayerWidgetUpdateWorker.UNIQUE_WORK)
+        val pendingResult = goAsync()
+        val appContext = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                WorkManager.getInstance(appContext)
+                    .cancelUniqueWork(PrayerWidgetUpdateWorker.UNIQUE_WORK)
+            } finally {
+                pendingResult.finish()
+            }
+        }
     }
 
     companion object {
@@ -135,6 +140,9 @@ class PrayerWidgetReceiver : AppWidgetProvider() {
                 ComponentName(context, PrayerWidgetReceiver::class.java)
             )
             ids.forEach { updateWidget(context, manager, it) }
+            // Countdown is a separate provider but uses the exact same
+            // local schedule source. Keep it synchronized even when Widget 1
+            // is not installed, including from midnight/alarm refreshes.
             PrayerCountdownWidgetReceiver.updateAllWidgets(context)
         }
 

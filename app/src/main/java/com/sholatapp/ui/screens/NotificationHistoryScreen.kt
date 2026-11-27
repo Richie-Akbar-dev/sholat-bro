@@ -87,19 +87,26 @@ fun NotificationHistoryScreen(
     val context = LocalContext.current
     var refreshKey by remember { mutableIntStateOf(0) }
     var items by remember { mutableStateOf<List<NotificationHistoryItem>>(emptyList()) }
+    var timestampLabels by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
     val storageScope = rememberCoroutineScope()
 
-    // JSON history parsing is intentionally outside composition; the archive can
-    // contain up to one hundred local rows and should never stall the UI.
+    // JSON history parsing, timezone lookup, and timestamp formatting can all
+    // touch local preferences. Prepare one immutable render snapshot on IO
+    // rather than doing that work once per visible LazyColumn row.
     LaunchedEffect(context, refreshKey) {
-        items = withContext(Dispatchers.IO) { NotificationHistoryStore.load(context) }
+        val snapshot = withContext(Dispatchers.IO) {
+            val records = NotificationHistoryStore.load(context)
+            records to records.associate { item ->
+                item.id to NotificationHistoryStore.formatTimestamp(context, item.timestampMillis)
+            }
+        }
+        items = snapshot.first
+        timestampLabels = snapshot.second
     }
 
     NotificationHistoryContent(
         items = items,
-        timestampLabel = { item ->
-            NotificationHistoryStore.formatTimestamp(context, item.timestampMillis)
-        },
+        timestampLabel = { item -> timestampLabels[item.id].orEmpty() },
         onBack = onBack,
         onClear = {
             storageScope.launch {
