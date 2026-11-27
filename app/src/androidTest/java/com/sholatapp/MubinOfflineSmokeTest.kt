@@ -224,7 +224,10 @@ class MubinOfflineSmokeTest {
     private fun waitForContentDescription(description: String) {
         try {
             composeRule.waitUntil(timeoutMillis = UI_TIMEOUT_MS) {
-                composeRule.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithContentDescription(
+                    label = description,
+                    useUnmergedTree = true
+                ).fetchSemanticsNodes().isNotEmpty()
             }
         } catch (failure: Throwable) {
             throw AssertionError("Timed out waiting for content description: $description", failure)
