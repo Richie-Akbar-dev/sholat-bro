@@ -127,12 +127,17 @@ class MubinOfflineSmokeTest {
         waitForTag("open_tasbih_focus")
         composeRule.onNodeWithTag("open_tasbih_focus").performClick()
         waitForTag("tasbih_current_count")
+        // Select the visible first tab before scrolling down to the large
+        // counter; LazyColumn only composes its currently visible items.
+        composeRule.onNodeWithTag("tasbih_tab_ARAB").performClick()
+        waitForLocalCondition("tasbih tab preference") {
+            TasbihStateStore.load(context).activeTab == TasbihTab.ARAB
+        }
         composeRule.onNodeWithTag("tasbih_counter_tap").performScrollTo().performClick()
         waitForLocalCondition("tasbih counter persistence") {
             TasbihStateStore.load(context).currentCount == 2
         }
         composeRule.onNodeWithTag("tasbih_clean_toggle").performClick()
-        composeRule.onNodeWithTag("tasbih_tab_ARAB").performClick()
         waitForLocalCondition("tasbih display preferences") {
             TasbihStateStore.load(context).let { it.cleanMode && it.activeTab == TasbihTab.ARAB }
         }
